@@ -12,6 +12,7 @@ dependencies = [
     "jsonargparse[signatures]>=4.47.0",
     "lightning>=2.6.1",
     "matplotlib>=3.10.8",
+    "medmnist>=3.0.2",
     "mlflow>=3.10.1",
     "omegaconf>=2.3.0",
     "onnx>=1.20.1",

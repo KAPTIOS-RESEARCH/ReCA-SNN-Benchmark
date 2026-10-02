@@ -28,33 +28,16 @@ class NetworkType(Enum):
     SPIKING = "snn"
 
 class SNNReadout(Enum):
-    #: Mean of the backbone's per-timestep output over T -- cheap, but the
-    #: backbone's final layer is a plain conv (not a neuron), so this is an
-    #: average of independent instantaneous values with no memory across T.
+    #: Mean of the backbone's per-timestep output over T
     RATE = "rate"
-    #: Final state of a non-spiking integrator (LIFNode, v_threshold=inf) fed
-    #: the backbone's per-timestep output -- a leaky running integral across
-    #: T, i.e. an actual membrane potential, for regression targets.
+    #: Final state of a non-spiking integrator (LIFNode, v_threshold=inf)
     MEMBRANE = "membrane"
 
 @dataclass
 class SNNConfig:
-    #: Number of times the (repeated, static) input is replayed through the
-    #: network. Ignored when `channel_as_time` is set -- there, T comes from
-    #: the input's own shape instead of this count.
     n_steps: int = 2
     readout: Union[SNNReadout, str] = SNNReadout.RATE
-    #: Std of Gaussian noise added to every LIFNode's membrane potential on
-    #: each training-time forward, right after reset -- a training-time
-    #: regularizer / neuromorphic-hardware-noise simulation. 0 disables it.
     mpp_std: float = 0.0
-    #: Derive the timestep axis from the input itself instead of repeating a
-    #: static image `n_steps` times: the depth axis for a 5-D volume
-    #: [B, C, D, H, W], or the channel axis for a multi-channel 4-D image
-    #: [B, C, H, W] (e.g. RGB). Each step is fed one depth slice or one
-    #: channel plane, and per-step outputs are re-stacked along that same
-    #: axis -- see `SpikingWrapper._forward_channel_as_time`. Incompatible
-    #: with `readout=membrane`, which would collapse that axis instead.
     channel_as_time: bool = False
 
     def __post_init__(self):
@@ -87,13 +70,6 @@ class ModelConfig:
         if isinstance(self.snn_config, dict):
             self.snn_config = SNNConfig(**self.snn_config)
 
-        # `input_shape` spells the channel count out at index 1 (it drives
-        # example_input_array and the ONNX export), but that width is a property
-        # of the dataset, not something worth hand-maintaining: `in_channels` is
-        # linked from the datamodule, and a cohort filter that drops an empty PTV
-        # legitimately changes it. Take the linked value as authoritative and
-        # correct the shape rather than demanding the two be edited in step --
-        # only the spatial dims are the config's to choose.
         if self.input_shape is not None and len(self.input_shape) >= 2:
             if self.input_shape[1] != self.in_channels:
                 self.input_shape = (
@@ -120,3 +96,12 @@ class ModelConfig:
                         f"Invalid value '{value}' for {field_name}. "
                         f"Must be one of {valid_values}"
                     )
+
+        if self.input_shape is not None:
+            spatial_dims = 3 if self.dimensions == DimensionType.THREE_D else 2
+            if len(self.input_shape) != spatial_dims + 2:
+                raise ValueError(
+                    f"input_shape {tuple(self.input_shape)} has {len(self.input_shape) - 2} spatial "
+                    f"dims but dimensions='{self.dimensions.value}' expects {spatial_dims}; "
+                    "set `dimensions` to match the dataset (e.g. 3d for the MedMNIST *3D subsets)."
+                )

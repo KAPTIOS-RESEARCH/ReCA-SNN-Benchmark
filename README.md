@@ -1,15 +1,16 @@
-# via_rsnn
+# ViA-RSCNN
 
 ![PyTorch](https://img.shields.io/badge/PyTorch-EE4C2C?style=for-the-badge&logo=pytorch&logoColor=white)
 ![PyTorch Lightning](https://img.shields.io/badge/Lightning-792EE5?style=for-the-badge&logo=lightning&logoColor=white)
 ![MLFlow](https://img.shields.io/badge/MLFlow-000000?style=for-the-badge&logo=mlflow&logoColor=white)
 ![CodeCarbon](https://img.shields.io/badge/CodeCarbon-00C853?style=for-the-badge&logo=leaflet&logoColor=white)
 
-ANN and SNN experiments built on the Neural Weaver template
 
-**Corresponding Author:** Brad Niepceron <brad.niepce@kaptios.com>
+**Corresponding Author:** Kenza Garreau <kenza.garreau@kaptios.com>
 
 ---
+
+ViA-RCSNN is a light-weight attention-based spiking neural network for medical image classification tasks. This repository supports experimental comparison between ResNet18 and ViA-RCSNN (and its variant) on the MedMNIST dataset collection. Training and evaluation pipelines are implemented in PyTorch framework. Metrics including energy consumption (kWh), accuracy, and AUROC, are tracked using Weights & Biases (W&B) and Comet-ML.
 
 ## 1. Installation
 
@@ -60,32 +61,7 @@ For a quick local run without a server, `MLFLOW_TRACKING_URI="sqlite:///mlflow.d
 
 Each run is named `<architecture>_<dimensions>_<network_type>_<timestamp>` and tagged with the same fields. It logs the merged config (`configs/config.yaml`), the best checkpoint and the ONNX export (`checkpoints/`), per-epoch validation confusion matrices, and CodeCarbon energy/emissions.
 
-### 2.1. Use Claude with an MLFlow MCP for experiment analyses
-
-```bash
-claude mcp add mlflow-mcp -e MLFLOW_TRACKING_URI=http://localhost:5000 \
-  -- uv run --with "mlflow-mcp" mlflow mcp run
-```
-
-Or add it to a project-local `.mcp.json`:
-
-```json
-{
-  "mcpServers": {
-    "mlflow": {
-      "command": "uvx",
-      "args": ["mlflow-mcp"],
-      "env": {
-        "MLFLOW_TRACKING_URI": "http://localhost:5000",
-        "MLFLOW_TRACKING_USERNAME": "admin",
-        "MLFLOW_TRACKING_PASSWORD": "password"
-      }
-    }
-  }
-}
-```
-
-## 3. Run training
+## 2. Run training
 
 Runs follow the **PyTorch Lightning CLI** workflow: a task is fully described by a YAML file.
 
@@ -105,7 +81,7 @@ python main.py fit --config ./config/tasks/classification/debug.yaml
 
 Any key can be overridden the same way (`--data.batch_size 128`, `--trainer.max_epochs 5`, `--model.model_config.snn_config.n_steps 8`, ...). See the [**Lightning documentation**](https://lightning.ai/docs/pytorch/stable/cli/lightning_cli_advanced.html).
 
-### 3.1. Config layout
+### 2.1. Config layout
 
 Configs are composed from small files with the `${include:<path>}` resolver (paths relative to the repo root):
 
@@ -119,14 +95,43 @@ config/
 └── tasks/
     └── classification/
         ├── model.yaml       # task + ModelConfig (architecture, ann/snn, snn_config, ...)
-        ├── dataset.yaml     # MNISTDataModule
+        ├── mnist/dataset.yaml     # MNISTDataModule (default)
+        ├── medmnist/dataset.yaml  # MedMNISTDataModule (swap in with --data)
         ├── train.yaml       # trainer/base + model + data + optimizer + scheduler
         └── debug.yaml       # same, with trainer/debug
 ```
 
-`model_config.in_channels` and `model_config.out_channels` are **not** written in the YAML: `main.py` links them from the datamodule's `input_channels` and `num_classes`. Any new datamodule must expose both attributes.
+`model_config.in_channels`, `model_config.out_channels` and `model_config.input_shape` are **not** written in the YAML: `main.py` links them from the datamodule's `input_channels`, `num_classes` and `image_shape`. Any new datamodule must expose all three. `model_config.dimensions` is still set by hand, and must be `3d` for volumetric data.
 
-### 3.2. SNN options
+### 2.2. Datasets
+
+| datamodule | config | notes |
+| --- | --- | --- |
+| `MNISTDataModule` | `mnist/dataset.yaml` (default) | 28x28 digits, 10 classes |
+| `MedMNISTDataModule` | `medmnist/dataset.yaml` | [MedMNIST+](https://github.com/MedMNIST/MedMNIST/blob/main/on_medmnist_plus.md): `flag` picks the subset, `size` the resolution |
+
+```bash
+# OCTMNIST at 128x128 on ResNet-18
+python main.py fit --config ./config/tasks/classification/train.yaml \
+    --data ./config/tasks/classification/medmnist/dataset.yaml \
+    --data.init_args.flag octmnist --data.init_args.size 128 \
+    --model.model_config.architecture resnet18 --model.model_config.model_params '{}'
+
+# A 3D subset needs a 3D model
+python main.py fit --config ./config/tasks/classification/train.yaml \
+    --data ./config/tasks/classification/medmnist/dataset.yaml \
+    --data.init_args.flag nodulemnist3d --data.init_args.size 64 \
+    --model.model_config.dimensions 3d
+```
+
+- **2D subsets** (`size` 28/64/128/224): `pathmnist`, `dermamnist`, `octmnist`, `pneumoniamnist`, `retinamnist`, `breastmnist`, `bloodmnist`, `tissuemnist`, `organamnist`, `organcmnist`, `organsmnist`.
+- **3D subsets** (`size` 28/64): `organmnist3d`, `nodulemnist3d`, `adrenalmnist3d`, `fracturemnist3d`, `vesselmnist3d`, `synapsemnist3d`.
+- `chestmnist` is multi-label and is rejected by the softmax classification task.
+- The official train/val/test splits are used. Files download once to `data_path` (`<flag>[_<size>].npz`).
+- `as_rgb: true` turns greyscale into 3 channels. `mmap_mode: "r"` reads the large 128/224 files from disk instead of RAM; the first run unpacks the `.npz` to `.npy` files next to it, doubling that dataset's disk use.
+- When switching `architecture` on the CLI, also override `model_params`: the YAML's values belong to `simple_cnn`.
+
+### 2.3. SNN options
 
 `model.model_config.snn_config` (only read when `network_type: snn`):
 
@@ -137,31 +142,16 @@ config/
 | `mpp_std` | `0.0` | std of training-time Gaussian noise on membrane potentials (regularizer) |
 | `channel_as_time` | `false` | step over depth (5-D) or channels (4-D) instead of repeating the input |
 
-## 4. Custom callbacks
+## 3. Custom callbacks
 
-### 4.1. Pre-flight memory guard
-
-`src.callbacks.memory_guard.MemoryGuardCallback` estimates the peak memory of one training step **before** the model is moved to the device, and aborts the run if it does not fit.
-
-The model is rebuilt on PyTorch's `meta` device (shapes only, zero allocation) and a traced forward pass counts activation memory (for SNNs, every timestep), combined with parameter, gradient, optimizer-state and precision-dependent terms. The result is compared against free VRAM on GPU runs, or available RAM on CPU runs:
-
-```
-[MemoryGuard] Estimated training peak for 'simple_cnn' on cuda:0 (free VRAM, 31.4 GiB total):
-  ...
-  estimated peak           :    1.31 GiB
-[MemoryGuard] OK — estimated peak is 4% of available memory.
-```
-
-Above `max_memory_fraction` (default 90%) a `MemoryGuardError` is raised; above `warn_memory_fraction` (75%) a warning is logged. The optimizer family cannot be introspected at setup time, so keep its `optimizer` argument in step with `config/composition/optimizer.yaml`.
-
-### 4.2. ONNX export
+### 3.1. ONNX export
 
 `src.callbacks.export.ONNXExportCallback` writes `model.onnx` (opset 18, batch-dynamic) at the end of `fit`. Set `edge: True` to also write a static-shape, low-opset `model_edge.onnx` for TensorRT / Jetson targets.
 
 ## 5. Extending the template
 
 - **New architecture**: register it in `src/models/architectures/` — see [docs/usage.md](./docs/usage.md) and [docs/design_patterns.md](./docs/design_patterns.md).
-- **New dataset**: add a `LightningDataModule` under `src/data/<name>/` exposing `input_channels` and `num_classes` (or whatever your task links), export it from `src/data/__init__.py`, and add a `dataset.yaml`.
+- **New dataset**: add a `LightningDataModule` under `src/data/<name>/` exposing `input_channels`, `num_classes` and `image_shape` (or whatever your task links), export it from `src/data/__init__.py`, and add a `dataset.yaml`.
 - **New task**: add a `LightningModule` under `src/tasks/`, register it in `TASK_REGISTRY`, and create `config/tasks/<task>/{model,dataset,train,debug}.yaml`.
 
 ## 6. Run tests
@@ -191,7 +181,7 @@ experiments:
 `overrides` is a list of layers deep-merged in order; each layer maps a dotted CLI key to a value, and `${include:...}` pulls a layer from `jobs/composition/`.
 
 ```bash
-python generate_pipeline.py jobs/base.yaml   # writes generated-pipeline.yml
+python generate_pipeline.py jobs/base.yaml
 ```
 
 `.gitlab-ci.yml` runs `build-image → generate-pipeline → trigger-experiments`. Training jobs run on `via-rsnn-train:latest`, built from `Dockerfile.ci` into the GPU runner's local Docker store whenever `pyproject.toml`, `uv.lock` or `Dockerfile.ci` change.

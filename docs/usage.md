@@ -1,3 +1,19 @@
+# Available Backbones
+
+Set `architecture` and `model_params` in `config/tasks/classification/model.yaml`. All of them build for 2D/3D and ANN/SNN.
+
+| `architecture` | Model | `model_params` (defaults) |
+|---|---|---|
+| `simple_cnn` | Conv stack + MLP head | `channels: [32, 64]`, `hidden_features: 128` |
+| `resnet18` / `resnet` | ResNet-18 (He et al., 2016) | `depths: [2, 2, 2, 2]` (`[3, 4, 6, 3]` = ResNet-34), `widths: [64, 128, 256, 512]`, `small_input: false` |
+| `mobilenet` / `mobilenet_v3` | MobileNetV3 (Howard et al., 2019) | `variant: large` (or `small`), `width_mult: 1.0`, `dropout: 0.2`, `small_input: false` |
+| `efficientnet` | EfficientNet (Tan & Le, 2019) | `variant: b0` (`b0`-`b7`), `stochastic_depth_prob: 0.2`, `dropout: null` (variant default), `small_input: false` |
+| `mobilevit` | MobileViT ([arXiv:2110.02178](https://arxiv.org/abs/2110.02178)) | `variant: s` (or `xs`, `xxs`), `patch_size: 2`, `num_heads: 4`, `classifier_dropout: 0.1`, `small_input: false` |
+
+The ImageNet backbones downsample by 32, so a 28x28 MNIST image ends up 1x1. `small_input: true` uses a stride-1 stem (and, for ResNet, drops the max-pool) to keep more resolution on small images. At 3 input channels and 1000 classes, ResNet-18, MobileNetV3 and EfficientNet match torchvision's parameter counts exactly, and MobileViT matches the paper (XXS 1.3M, XS 2.3M, S 5.6M). No pretrained weights are loaded.
+
+In SNN mode, every activation becomes a LIF neuron, including MobileViT's transformer FFNs. MobileViT's attention softmax, the squeeze-excitation gates and LayerNorm stay real-valued.
+
 # Step-by-Step Guide to Creating a New Model
 
 To add a new architecture (e.g. `my_resnet`), follow these steps.
@@ -64,7 +80,7 @@ from src.models.builder import build_model, build_task
 config = ModelConfig(
     in_channels=1,
     out_channels=10,
-    input_shape=(1, 1, 28, 28),
+    input_shape=(1, 1, 28, 28),  # linked from the datamodule by main.py
     architecture="my_resnet",
     dimensions="2d",        # Conv2d / BatchNorm2d / MaxPool2d ...
     conv_type="standard",

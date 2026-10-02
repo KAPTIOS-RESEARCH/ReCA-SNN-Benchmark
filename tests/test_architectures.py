@@ -8,7 +8,19 @@ ARCHITECTURES = list(BACKBONE_REGISTRY._module_dict.keys())
 NORM_TYPES = list(NORM_REGISTRY._module_dict.keys())
 #: axial_dw keeps the channel width (no out_c), so it cannot open a backbone.
 CONV_TYPES = ["standard", "depthwise_separable"]
-SHAPES = {"2d": (2, 1, 28, 28), "3d": (2, 1, 8, 8, 8)}
+SHAPES = {"2d": (2, 1, 28, 28), "3d": (2, 1, 32, 32, 32)}
+#: Shrunk widths keep the sweep fast; `small_input` stops the stride-32
+#: backbones collapsing the test inputs to a single voxel, where InstanceNorm
+#: is undefined.
+MODEL_PARAMS = {
+    "simple_cnn": {"channels": [4, 8], "hidden_features": 16},
+    "resnet": {"depths": [1, 1, 1, 1], "widths": [8, 8, 16, 16], "small_input": True},
+    "resnet18": {"widths": [8, 8, 16, 16], "small_input": True},
+    "mobilenet": {"variant": "small", "width_mult": 0.25, "small_input": True},
+    "mobilenet_v3": {"variant": "large", "width_mult": 0.25, "small_input": True},
+    "efficientnet": {"variant": "b0", "small_input": True},
+    "mobilevit": {"variant": "xxs", "small_input": True},
+}
 
 
 @pytest.mark.unit
@@ -25,6 +37,7 @@ def test_architecture_forward(make_config, arch_name, dimensions, conv_type, nor
         norm_type=norm_type,
         network_type=network_type,
         input_shape=SHAPES[dimensions],
+        model_params=MODEL_PARAMS[arch_name],
     )
     model = build_model(config).eval()
 
@@ -32,6 +45,34 @@ def test_architecture_forward(make_config, arch_name, dimensions, conv_type, nor
         output = model(torch.randn(config.input_shape))
 
     assert output.shape == (config.input_shape[0], config.out_channels)
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("arch_name, model_params", [
+    ("resnet18", {}),
+    ("mobilenet", {"variant": "large"}),
+    ("mobilenet", {"variant": "small"}),
+    ("efficientnet", {"variant": "b0"}),
+    ("mobilevit", {"variant": "xxs"}),
+    ("mobilevit", {"variant": "xs"}),
+    ("mobilevit", {"variant": "s"}),
+])
+@pytest.mark.parametrize("network_type", ["ann", "snn"])
+def test_default_variants_forward(make_config, arch_name, model_params, network_type):
+    """Full-size variants with their stride-2 stems on an ImageNet-like input."""
+    config = make_config(
+        architecture=arch_name,
+        in_channels=3,
+        input_shape=(2, 3, 64, 64),
+        network_type=network_type,
+        model_params=model_params,
+    )
+    model = build_model(config).eval()
+
+    with torch.no_grad():
+        output = model(torch.randn(config.input_shape))
+
+    assert output.shape == (2, config.out_channels)
 
 
 @pytest.mark.unit

@@ -1,6 +1,6 @@
 seed_everything: 62
 trainer: ${include:config/composition/trainers/debug.yaml}
 model: ${include:config/tasks/classification/model.yaml}
-data: ${include:config/tasks/classification/dataset.yaml}
+data: ${include:config/tasks/classification/medmnist/dataset.yaml}
 optimizer: ${include:config/composition/optimizer.yaml}
 lr_scheduler: ${include:config/composition/lr_scheduler.yaml}

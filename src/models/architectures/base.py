@@ -82,3 +82,22 @@ class BaseModel(nn.Module):
     def unfreeze(self) -> None:
         for p in self.parameters():
             p.requires_grad = True
+
+def init_weights(module: nn.Module) -> None:
+    """Standard CNN/ViT initialisation, applied with `model.apply(init_weights)`.
+
+    Kaiming-normal (fan-out) convs, unit/zero norms, truncated-normal linears.
+    spikingjelly layers subclass their torch counterparts, so this covers SNNs too.
+    """
+    if isinstance(module, (nn.Conv1d, nn.Conv2d, nn.Conv3d)):
+        nn.init.kaiming_normal_(module.weight, mode="fan_out", nonlinearity="relu")
+        if module.bias is not None:
+            nn.init.zeros_(module.bias)
+    elif isinstance(module, (nn.modules.batchnorm._NormBase, nn.GroupNorm, nn.LayerNorm)):
+        if module.weight is not None:
+            nn.init.ones_(module.weight)
+            nn.init.zeros_(module.bias)
+    elif isinstance(module, nn.Linear):
+        nn.init.trunc_normal_(module.weight, std=0.02)
+        if module.bias is not None:
+            nn.init.zeros_(module.bias)

@@ -47,14 +47,62 @@ def test_snn_override(cli):
 
 
 @pytest.mark.unit
-def test_jobs_expand_to_ann_and_snn():
+def test_jobs_expand_to_one_run_per_model_and_medmnist_dataset():
+    import yaml
+
+    with open(os.path.join(ROOT, "jobs/base.yaml")) as f:
+        matrix = yaml.safe_load(f)["experiments"][0]["matrix"]
     experiments = load_experiments(os.path.join(ROOT, "jobs/base.yaml"))
     by_name = {exp["name"]: exp for exp in experiments}
 
-    assert set(by_name) == {"mnist_ann", "mnist_snn"}
-    assert by_name["mnist_ann"]["overrides"]["model.model_config.network_type"] == "ann"
-    assert by_name["mnist_snn"]["overrides"]["model.model_config.network_type"] == "snn"
+    assert set(by_name) == {
+        f"{model}_{flag}_224_{network}"
+        for model in matrix["model"] for flag in matrix["dataset"] for network in matrix["network"]
+    }
+    model, flag = matrix["model"][0], matrix["dataset"][0]
+    overrides = by_name[f"{model}_{flag}_224_ann"]["overrides"]
+    assert overrides["data.init_args.flag"] == flag
+    assert overrides["data.init_args.size"] == 224
+    assert overrides["model.model_config.architecture"] == model
+    assert overrides["model.model_config.network_type"] == "ann"
+    assert overrides["trainer.logger.init_args.tags"]["run_group"] == f"medmnist+ 224 {model}"
+    # the datamodule swap must precede the flags that override its fields
+    keys = list(overrides)
+    assert all(keys.index("data") < keys.index(k) for k in keys if k.startswith("data."))
 
-    script = build_script(by_name["mnist_snn"])[-1]
+    script = build_script(by_name[f"{model}_{flag}_224_ann"])[-1]
     assert script.startswith("python main.py fit --config ./config/tasks/classification/train.yaml")
-    assert "--model.model_config.network_type snn" in script
+
+
+@pytest.mark.integration
+def test_job_command_builds_resnet18_on_medmnist_224(cli, tmp_path):
+    """Feed one generated job's flags to the real CLI, on a fake 224 file."""
+    import shlex
+    import numpy as np
+
+    images = np.zeros((2, 224, 224), dtype=np.uint8)
+    labels = np.zeros((2, 1), dtype=np.int64)
+    np.savez(tmp_path / "pneumoniamnist_224.npz", **{
+        f"{split}_{key}": value
+        for split in ("train", "val", "test")
+        for key, value in (("images", images), ("labels", labels))
+    })
+
+    experiments = load_experiments(os.path.join(ROOT, "jobs/base.yaml"))
+    exp = next(e for e in experiments if e["name"] == "resnet18_pneumoniamnist_224_ann")
+    # "python main.py fit --config <config> <overrides...>"
+    _, _, _, _, config, *overrides = shlex.split(build_script(exp)[-1])
+    # job paths are relative to the repo root; the fixture runs in tmp_path
+    overrides = [os.path.join(ROOT, a) if a.startswith("./config") else a for a in overrides]
+    # the job's own data_path (the runner's mount) now points at the fake file
+    data_path = overrides.index("--data.data_path") + 1
+    overrides[data_path] = str(tmp_path)
+
+    built = cli(config, *overrides)
+    model_config = built.model.hparams.model_config
+    assert model_config["architecture"] == "resnet18"
+    assert tuple(model_config["input_shape"]) == (1, 1, 224, 224)
+    assert model_config["out_channels"] == 2
+    assert built.datamodule.mmap_mode == "r"
+    assert built.datamodule.data_path == str(tmp_path)
+    assert built.trainer.logger._run_name.startswith("resnet18_2d_ann_")

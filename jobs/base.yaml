@@ -1,11 +1,24 @@
-# One CI job per matrix combination: `python generate_pipeline.py [jobs/<file>.yaml]`
-# Overrides are `--<dotted.key> <value>` flags on top of `config`.
 config: ./config/tasks/classification/train.yaml
 
+defaults:
+  data: ./config/tasks/classification/medmnist/dataset.yaml
+  data.init_args.size: 224
+  data.init_args.mmap_mode: r
+  data.data_path: /datasets/medmnist
+  model.model_config.model_params: {}
+
 experiments:
-  - name: mnist_${network}
-    run_group: mnist classification
+  - name: ${model}_${dataset}_224_${network}
+    run_group: medmnist+ 224 ${model}
     matrix:
-      network: [ann, snn]
+      model: [resnet18]
+      dataset:
+        - pneumoniamnist
+        - breastmnist
+        - bloodmnist
+        - organamnist
+      network: [ann]
     overrides:
+      - data.init_args.flag: ${dataset}
+        model.model_config.architecture: ${model}
       - ${include:jobs/composition/networks/${network}.yaml}

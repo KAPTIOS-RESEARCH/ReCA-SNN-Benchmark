@@ -8,7 +8,7 @@ This framework is built on the principle of **Inversion of Control**. Instead of
 
 At the heart of the framework are `Registries`. They act as a dictionary for your model components.
 
-* **`BACKBONE_REGISTRY`**: Stores model bodies (`simple_cnn`, ...).
+* **`BACKBONE_REGISTRY`**: Stores model bodies (`simple_cnn`, `resnet`, `mobilenet`, `efficientnet`, `mobilevit`).
 * **`TASK_REGISTRY`**: Stores LightningModules (`classification`, ...).
 * **`CONV_REGISTRY` / `NORM_REGISTRY` / `POOL_REGISTRY` / `ACT_REGISTRY` / `BLOCK_REGISTRY` / `REGULARIZATION_REGISTRY`**: Low-level strategy selectors.
 

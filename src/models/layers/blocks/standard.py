@@ -5,8 +5,12 @@ from src.models.config import ModelConfig
 
 
 def _make_divisible(v: int, divisor: int = 8) -> int:
-    """Round v up to the nearest multiple of divisor (MobileNet channel alignment)."""
-    return max(divisor, int(v + divisor / 2) // divisor * divisor)
+    """Round v to the nearest multiple of divisor without dropping more than
+    10% below v (MobileNet/EfficientNet channel alignment)."""
+    new_v = max(divisor, int(v + divisor / 2) // divisor * divisor)
+    if new_v < 0.9 * v:
+        new_v += divisor
+    return new_v
 
 @BLOCK_REGISTRY.register("conv_norm_act")
 class ConvNormActivation(nn.Sequential):

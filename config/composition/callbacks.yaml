@@ -11,14 +11,6 @@
     save_weights_only: true
     enable_version_counter: false
 
-# MEMORY GUARD
-- class_path: src.callbacks.memory_guard.MemoryGuardCallback
-  init_args:
-    max_memory_fraction: 0.9
-    # must match the optimizer family in config/composition/optimizer.yaml
-    optimizer: adamw
-
-# PROGRESS BAR
 - class_path: lightning.pytorch.callbacks.RichProgressBar
 
 # LR MONITOR
@@ -33,7 +25,6 @@
     output_dir: ./logs
     model_name: model
     verbose: True
-    # also write a static-shape, low-opset `model_edge.onnx` (TensorRT / Jetson)
     edge: False
 
 # CODE CARBON

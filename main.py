@@ -45,28 +45,35 @@ RUN_DIR_FIELDS = ("dirpath", "output_dir")
 #: Matches the `timestamp` OmegaConf resolver above.
 RUN_TIMESTAMP_FORMAT = "%Y%m%d_%H%M%S"
 
-def _datamodule_attribute(name: str, target: str):
+def _datamodule_attribute(name: str, target: str, convert):
     """Build a `compute_fn` reading `name` off the instantiated datamodule.
 
-    Linked rather than written in the model config: input width and class
-    count are properties of the dataset, so hand-authoring them in a second
-    place only lets the two drift apart.
+    Linked rather than written in the model config: input width, class
+    count and image size are properties of the dataset, so hand-authoring
+    them in a second place only lets the two drift apart. `convert` gets the
+    attribute and the datamodule.
     """
-    def compute(datamodule) -> int:
+    def compute(datamodule):
         value = getattr(datamodule, name, None)
         if value is None:
             raise ValueError(
                 f"{type(datamodule).__name__} does not expose `{name}`; add it "
                 f"so {target} can be derived from the data."
             )
-        return int(value)
+        return convert(value, datamodule)
     return compute
 
 
-#: Datamodule attribute -> model argument it determines.
+def _input_shape(image_shape, datamodule) -> tuple:
+    """[1, C, *image_shape]: a batch of one for `example_input_array`."""
+    return (1, int(datamodule.input_channels), *(int(s) for s in image_shape))
+
+
+#: Datamodule attribute -> (model argument it determines, conversion).
 DATA_LINKS = {
-    "input_channels": "model.init_args.model_config.in_channels",
-    "num_classes": "model.init_args.model_config.out_channels",
+    "input_channels": ("model.init_args.model_config.in_channels", lambda v, _: int(v)),
+    "num_classes": ("model.init_args.model_config.out_channels", lambda v, _: int(v)),
+    "image_shape": ("model.init_args.model_config.input_shape", _input_shape),
 }
 
 
@@ -78,11 +85,11 @@ class CustomLightningCLI(LightningCLI):
 
     def add_arguments_to_parser(self, parser):
         """Derive dataset-determined model arguments instead of duplicating them."""
-        for attribute, target in DATA_LINKS.items():
+        for attribute, (target, convert) in DATA_LINKS.items():
             parser.link_arguments(
                 "data",
                 target,
-                compute_fn=_datamodule_attribute(attribute, target),
+                compute_fn=_datamodule_attribute(attribute, target, convert),
                 apply_on="instantiate",
             )
 

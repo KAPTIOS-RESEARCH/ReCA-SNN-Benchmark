@@ -1,4 +1,0 @@
-model.model_config.network_type: snn
-model.model_config.snn_config:
-  n_steps: 4
-  readout: rate

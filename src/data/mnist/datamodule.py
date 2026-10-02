@@ -8,12 +8,14 @@ from torchvision import transforms
 class MNISTDataModule(L.LightningDataModule):
     """MNIST digits, 28x28 greyscale, 10 classes.
 
-    `input_channels` and `num_classes` are read by main.py to fill the model's
-    `in_channels` / `out_channels`: any new datamodule must expose both.
+    `input_channels`, `num_classes` and `image_shape` are read by main.py to
+    fill the model's `in_channels` / `out_channels` / `input_shape`: any new
+    datamodule must expose all three.
     """
 
     input_channels = 1
     num_classes = 10
+    image_shape = (28, 28)
 
     def __init__(
         self,

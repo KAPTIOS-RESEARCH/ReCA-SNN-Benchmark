@@ -49,3 +49,12 @@ def build_auto_swish_activation(config: ModelConfig, **kwargs):
     if config.network_type == NetworkType.SPIKING:
         return build_lif_activation(config, **kwargs)
     return build_hard_swish(config, **kwargs)
+@ACT_REGISTRY.register("silu")
+def build_silu(config: ModelConfig, **kwargs):
+    return nn.SiLU(inplace=True)
+
+@ACT_REGISTRY.register("auto_silu")
+def build_auto_silu_activation(config: ModelConfig, **kwargs):
+    if config.network_type == NetworkType.SPIKING:
+        return build_lif_activation(config, **kwargs)
+    return build_silu(config, **kwargs)
