@@ -7,8 +7,11 @@ class CodeCarbonCallback(Callback):
         self.project_name = project_name
         self.save_to_file = save_to_file
         self.log_level = log_level
-        
-        self.tracker = OfflineEmissionsTracker(
+        self.tracker = self._new_tracker()
+        self._stopped = False
+
+    def _new_tracker(self) -> OfflineEmissionsTracker:
+        return OfflineEmissionsTracker(
             project_name=self.project_name,
             save_to_file=self.save_to_file,
             log_level=self.log_level,
@@ -17,6 +20,11 @@ class CodeCarbonCallback(Callback):
         )
 
     def _start_tracker(self, phase: str):
+        # A stopped tracker cannot start new tasks (its power monitor is torn
+        # down), e.g. a test run right after fit: start a fresh one
+        if self._stopped:
+            self.tracker = self._new_tracker()
+            self._stopped = False
         self.tracker.start_task(phase)
 
     def _stop_task(self, trainer, phase: str):
@@ -33,6 +41,7 @@ class CodeCarbonCallback(Callback):
     def on_fit_end(self, trainer, pl_module):
         self._stop_task(trainer, "training")
         self.tracker.stop()
+        self._stopped = True
 
     def on_test_start(self, trainer, pl_module):
         self._start_tracker("testing")
@@ -40,3 +49,4 @@ class CodeCarbonCallback(Callback):
     def on_test_end(self, trainer, pl_module):
         self._stop_task(trainer, "testing")
         self.tracker.stop()
+        self._stopped = True

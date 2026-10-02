@@ -20,6 +20,7 @@ dependencies = [
     "onnxscript>=0.4.0",
     "psutil>=7.2.2",
     "rich>=14.0.0",
+    "scikit-learn>=1.9.1",
     "seaborn>=0.13.2",
     "spikingjelly>=2.0.0.dev1",
     "torch>=2.11.0",

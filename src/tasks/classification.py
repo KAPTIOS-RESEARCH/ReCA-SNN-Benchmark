@@ -78,6 +78,8 @@ class ClassificationTask(L.LightningModule):
         num_classes = model_config.out_channels
         self.num_classes = num_classes
 
+        # Epoch-level training accuracy, for train-vs-val curves
+        self.train_acc = MulticlassAccuracy(num_classes, average="micro")
         self.val_metrics = _scalar_metrics(num_classes).clone(prefix="val_")
         self.test_metrics = _scalar_metrics(num_classes).clone(prefix="test_")
 
@@ -107,8 +109,13 @@ class ClassificationTask(L.LightningModule):
         return loss, probs, y
 
     def training_step(self, batch, batch_idx):
-        loss, _, _ = self.step(batch)
+        loss, probs, y = self.step(batch)
+        self.train_acc(probs, y)
         self.log("train_loss", loss, prog_bar=True)
+        # Per-epoch averages alongside the per-step loss: epoch curves are what
+        # cross-validation folds are aligned and averaged on
+        self.log("train_loss_epoch", loss, on_step=False, on_epoch=True)
+        self.log("train_acc", self.train_acc, on_step=False, on_epoch=True)
         return loss
 
     def validation_step(self, batch, batch_idx):

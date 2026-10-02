@@ -129,7 +129,11 @@ python main.py fit --config ./config/tasks/classification/train.yaml \
 - `chestmnist` is multi-label and is rejected by the softmax classification task.
 - The official train/val/test splits are used. Files download once to `data_path` (`<flag>[_<size>].npz`).
 - `as_rgb: true` turns greyscale into 3 channels. `mmap_mode: "r"` reads the large 128/224 files from disk instead of RAM; the first run unpacks the `.npz` to `.npy` files next to it, doubling that dataset's disk use.
-- When switching `architecture` on the CLI, also override `model_params`: the YAML's values belong to `simple_cnn`.
+- When switching `architecture` on the CLI, also override `model_params`, so values meant for another architecture aren't passed to it.
+
+**K-fold cross-validation.** `fold: k` (with `num_folds`, `fold_seed`) pools the official train and val splits and splits them into `num_folds` stratified folds. Fold `k` is the validation set (early stopping, checkpoint selection), and the official test split stays held out for every fold. `fold: null` (default) uses the official splits. A fixed `fold_seed` gives every model identical folds, so models can be compared fold by fold.
+
+After `fit`, every run is scored on the test split using the best checkpoint. Runs are tagged `dataset`, `image_size` and `fold`, and named `<arch>_<dims>_<network>_<dataset>_f<k>_<timestamp>`.
 
 ### 2.3. SNN options
 
@@ -170,18 +174,34 @@ Experiments are declared in `jobs/*.yaml` and expanded into one GitLab job each:
 config: ./config/tasks/classification/train.yaml
 
 experiments:
-  - name: mnist_${network}
-    run_group: mnist classification      # shared MLflow tag for the sweep
-    matrix:
-      network: [ann, snn]                # cartesian product -> mnist_ann, mnist_snn
+  - name: ${model}_${dataset}_224_${network}_f${fold}
+    run_group: ${model}_${pipeline_timestamp}   # one MLflow parent run per model per pipeline
+    matrix:                                      # cartesian product
+      model: [resnet18]
+      dataset: [pneumoniamnist, breastmnist]
+      network: [ann]
+      fold: [0, 1, 2, 3, 4]
     overrides:
+      - data.init_args.flag: ${dataset}
+        data.init_args.fold: ${fold}
+        model.model_config.architecture: ${model}
       - ${include:jobs/composition/networks/${network}.yaml}
 ```
 
-`overrides` is a list of layers deep-merged in order; each layer maps a dotted CLI key to a value, and `${include:...}` pulls a layer from `jobs/composition/`.
+`overrides` is a list of layers deep-merged in order; each layer maps a dotted CLI key to a value, and `${include:...}` pulls a layer from `jobs/composition/`. `${pipeline_timestamp}` is taken once per generated pipeline.
+
+**Run groups.** Every run with a `run_group` tag nests under one MLflow parent run named after the group; the first job creates it. A final `summarize-cv` stage, which runs even if some jobs failed, calls `summarize_cv.py` on each group. For every (model, dataset) pair, it logs to the parent run:
+
+- `<pair>/<metric>_mean` and `_std` per epoch (step = epoch) for `train_loss_epoch`, `val_loss`, `train_acc` and the val metrics, which MLflow can chart directly;
+- `<pair>/test_<metric>_mean` / `_std` over the folds' test scores, and `<pair>/n_folds`;
+- an image `<pair>_cv_curves`, with mean ± 1 std bands per curve (dashed where early stopping left fewer than all folds);
+- an image `cv_test_summary`, with test mean ± std per pair; and `cv_summary.json` with all the numbers;
+- both figures as vector PDFs under `figures/` (`<pair>_cv_curves.pdf`, `cv_test_summary.pdf`).
+
+Run it by hand with `python summarize_cv.py --run-group resnet18_20261002_141500`.
 
 ```bash
 python generate_pipeline.py jobs/base.yaml
 ```
 
-`.gitlab-ci.yml` runs `build-image → generate-pipeline → trigger-experiments`. Training jobs run on `via-rsnn-train:latest`, built from `Dockerfile.ci` into the GPU runner's local Docker store whenever `pyproject.toml`, `uv.lock` or `Dockerfile.ci` change.
+`.gitlab-ci.yml` runs `build-image → generate-pipeline → trigger-experiments`. Training jobs run on `via-rsnn-train:latest`, built from `Dockerfile.ci` into the GPU runner's local Docker store. `build-image` runs on every branch pipeline. It rebuilds only when the image is missing or a hash of `pyproject.toml`, `uv.lock` and `Dockerfile.ci` differs from the hash stored on the image.

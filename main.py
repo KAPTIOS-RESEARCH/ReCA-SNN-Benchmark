@@ -40,6 +40,8 @@ def setup_logging() -> None:
 
 
 RUN_NAME_FIELDS = ("architecture", "dimensions", "network_type")
+#: Datamodule argument -> run tag, set when the datamodule has that argument.
+DATA_TAG_FIELDS = {"flag": "dataset", "size": "image_size", "fold": "fold"}
 RUN_DIR_FIELDS = ("dirpath", "output_dir")
 
 #: Matches the `timestamp` OmegaConf resolver above.
@@ -144,14 +146,27 @@ class CustomLightningCLI(LightningCLI):
         config = self.config.get(self.subcommand, self.config)
         model_config = config.model.init_args.model_config
         identity = {field: str(model_config[field]) for field in RUN_NAME_FIELDS}
+        data_args = getattr(config.data, "init_args", None) or {}
+        data_tags = {
+            tag: str(data_args[arg])
+            for arg, tag in DATA_TAG_FIELDS.items()
+            if data_args.get(arg) is not None
+        }
         started_at = datetime.now().strftime(RUN_TIMESTAMP_FORMAT)
-        run_name = "_".join([*(identity[field] for field in RUN_NAME_FIELDS), started_at])
+        # dataset and fold tell a sweep's runs apart in the MLflow run list
+        name_parts = [*(identity[field] for field in RUN_NAME_FIELDS)]
+        if "dataset" in data_tags:
+            name_parts.append(data_tags["dataset"])
+        if "fold" in data_tags:
+            name_parts.append(f"f{data_tags['fold']}")
+        run_name = "_".join([*name_parts, started_at])
 
         logger = config.trainer.logger
         if logger and "MLFlowLogger" in str(logger.class_path):
             logger.init_args.run_name = run_name
             tags = dict(logger.init_args.tags or {})
             tags.update(identity)
+            tags.update(data_tags)
             if tags.get("run_group"):
                 tags["mlflow.parentRunId"] = _group_parent_run(
                     logger.init_args.get("tracking_uri"),
@@ -199,6 +214,7 @@ class CustomLightningCLI(LightningCLI):
             self._log_merged_config()
 
     def after_fit(self):
+        self._test_best_checkpoint()
         if isinstance(self.trainer.logger, MLFlowLogger):
             run_dir = f"./logs/{self.trainer.logger._run_name}"
             # model.ckpt is uploaded by MLflowModelCheckpoint itself.
@@ -214,6 +230,19 @@ class CustomLightningCLI(LightningCLI):
                 else:
                     # model_edge.onnx only exists with ONNXExportCallback(edge=True)
                     logging.info("Skipping missing artifact: %s", path)
+
+    def _test_best_checkpoint(self) -> None:
+        """Score the selected model on the held-out test split.
+
+        Uses the checkpoint picked on validation, not the last epoch's weights;
+        runs without one (e.g. `fast_dev_run`) test the current weights.
+        Test metrics land in the same MLflow run as training.
+        """
+        callback = self.trainer.checkpoint_callback
+        ckpt_path = "best" if callback is not None and callback.best_model_path else None
+        logging.info("Testing %s", "best checkpoint" if ckpt_path else "final weights")
+        # weights_only=False: our own checkpoint, whose hparams hold ModelConfig
+        self.trainer.test(self.model, datamodule=self.datamodule, ckpt_path=ckpt_path, weights_only=False)
 
 
 def cli_main():

@@ -8,8 +8,7 @@ defaults:
   model.model_config.model_params: {}
 
 experiments:
-  - name: ${model}_${dataset}_224_${network}
-    # one MLflow parent run per model per pipeline, e.g. resnet18_20261002_141500
+  - name: ${model}_${dataset}_224_${network}_f${fold}
     run_group: ${model}_${pipeline_timestamp}
     matrix:
       model: [resnet18]
@@ -19,7 +18,10 @@ experiments:
         - bloodmnist
         - organamnist
       network: [ann]
+      fold: [0, 1, 2]
     overrides:
       - data.init_args.flag: ${dataset}
+        data.init_args.fold: ${fold}
+        data.init_args.num_folds: 3
         model.model_config.architecture: ${model}
       - ${include:jobs/composition/networks/${network}.yaml}

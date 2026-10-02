@@ -253,7 +253,41 @@ def build_pipeline(experiments: list[dict]) -> dict:
         jobs[job_name] = build_job(exp, prev_job)
         prev_job = job_name
 
-    return {"stages": ["train"], **jobs}
+    stages = ["train"]
+    groups = run_groups(experiments)
+    if groups:
+        stages.append("summarize")
+        jobs["summarize-cv"] = build_summary_job(groups)
+
+    return {"stages": stages, **jobs}
+
+
+def run_groups(experiments: list[dict]) -> list[str]:
+    """The pipeline's MLflow run groups, in first-seen order."""
+    groups = []
+    for exp in experiments:
+        group = (exp["overrides"].get("trainer.logger.init_args.tags") or {}).get("run_group")
+        if group and group not in groups:
+            groups.append(group)
+    return groups
+
+
+def build_summary_job(groups: list[str]) -> dict:
+    """Aggregate each group's runs (e.g. cross-validation folds) into its
+    MLflow parent run once every training job has finished.
+
+    A later stage rather than `needs:` on every training job: it waits for the
+    whole train stage without GitLab's cap on `needs` entries, and `when:
+    always` still summarizes the folds that succeeded if some failed.
+    """
+    args = " ".join(f"--run-group {shlex.quote(g)}" for g in groups)
+    return {
+        "extends": ".train_base",
+        "stage": "summarize",
+        "when": "always",
+        "timeout": "30m",
+        "script": [f"python summarize_cv.py {args}"],
+    }
 
 
 if __name__ == "__main__":

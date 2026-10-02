@@ -120,3 +120,57 @@ def test_cli_links_medmnist_into_model(tmp_path, monkeypatch):
     assert model_config["out_channels"] == 7
     assert tuple(model_config["input_shape"]) == (1, 3, 64, 64)
     assert built.model(built.model.example_input_array).shape == (1, 7)
+
+
+def _fold_dm(tmp_path, fold, **kwargs):
+    dm = MedMNISTDataModule(
+        flag="bloodmnist", size=28, data_path=str(tmp_path), num_workers=0, fold=fold, num_folds=3, **kwargs
+    )
+    dm.setup("fit")
+    return dm
+
+
+@pytest.mark.unit
+def test_folds_partition_train_and_val_stratified(tmp_path):
+    rng = np.random.default_rng(0)
+    arrays = {}
+    for split, n in {"train": 240, "val": 60, "test": 30}.items():
+        arrays[f"{split}_images"] = rng.integers(0, 256, (n, 28, 28, 3), dtype=np.uint8)
+        arrays[f"{split}_labels"] = np.repeat(np.arange(8), n // 8 + 1)[:n, None]
+    np.savez(tmp_path / "bloodmnist.npz", **arrays)
+
+    folds = [_fold_dm(tmp_path, k) for k in range(3)]
+    pooled = 240 + 60
+    val_sets = [set(dm.val_set.indices) for dm in folds]
+
+    for dm, val in zip(folds, val_sets):
+        train = set(dm.train_set.indices)
+        assert not train & val and len(train | val) == pooled
+    # the validation folds tile the pooled samples exactly once
+    assert set().union(*val_sets) == set(range(pooled)) and sum(map(len, val_sets)) == pooled
+
+    # stratified: every class keeps its share in each validation fold
+    labels = np.concatenate([arrays["train_labels"], arrays["val_labels"]])[:, 0]
+    overall = np.bincount(labels, minlength=8) / pooled
+    for val in val_sets:
+        share = np.bincount(labels[sorted(val)], minlength=8) / len(val)
+        assert np.abs(share - overall).max() < 0.02
+
+    # same seed -> same folds (every model sees identical splits); other seed differs
+    assert set(_fold_dm(tmp_path, 0).val_set.indices) == val_sets[0]
+    assert set(_fold_dm(tmp_path, 0, fold_seed=7).val_set.indices) != val_sets[0]
+
+    # a sample from the val part of the pool comes back with its own label
+    x, y = folds[0].val_set[0]
+    assert x.shape == (3, 28, 28) and y == labels[folds[0].val_set.indices[0]]
+
+    # the official test split is never part of a fold
+    folds[0].setup("test")
+    assert len(folds[0].test_set) == 30
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("fold", [-1, 3])
+def test_fold_out_of_range(fold):
+    with pytest.raises(ValueError, match="fold"):
+        MedMNISTDataModule(flag="octmnist", fold=fold, num_folds=3)

@@ -59,12 +59,16 @@ def test_jobs_expand_to_one_run_per_model_and_medmnist_dataset():
     by_name = {exp["name"]: exp for exp in experiments}
 
     assert set(by_name) == {
-        f"{model}_{flag}_224_{network}"
-        for model in matrix["model"] for flag in matrix["dataset"] for network in matrix["network"]
+        f"{model}_{flag}_224_{network}_f{fold}"
+        for model in matrix["model"] for flag in matrix["dataset"]
+        for network in matrix["network"] for fold in matrix["fold"]
     }
     model, flag = matrix["model"][0], matrix["dataset"][0]
-    overrides = by_name[f"{model}_{flag}_224_ann"]["overrides"]
+    overrides = by_name[f"{model}_{flag}_224_ann_f0"]["overrides"]
     assert overrides["data.init_args.flag"] == flag
+    # every fold of 0..num_folds-1, kept as ints for the CLI
+    assert sorted(matrix["fold"]) == list(range(overrides["data.init_args.num_folds"]))
+    assert overrides["data.init_args.fold"] == 0
     assert overrides["data.init_args.size"] == 224
     assert overrides["model.model_config.architecture"] == model
     assert overrides["model.model_config.network_type"] == "ann"
@@ -76,7 +80,7 @@ def test_jobs_expand_to_one_run_per_model_and_medmnist_dataset():
     keys = list(overrides)
     assert all(keys.index("data") < keys.index(k) for k in keys if k.startswith("data."))
 
-    script = build_script(by_name[f"{model}_{flag}_224_ann"])[-1]
+    script = build_script(by_name[f"{model}_{flag}_224_ann_f0"])[-1]
     assert script.startswith("python main.py fit --config ./config/tasks/classification/train.yaml")
 
 
@@ -86,8 +90,9 @@ def test_job_command_builds_resnet18_on_medmnist_224(cli, tmp_path):
     import shlex
     import numpy as np
 
-    images = np.zeros((2, 224, 224), dtype=np.uint8)
-    labels = np.zeros((2, 1), dtype=np.int64)
+    # enough samples per class for 5 stratified folds
+    images = np.zeros((10, 224, 224), dtype=np.uint8)
+    labels = np.repeat([0, 1], 5)[:, None]
     np.savez(tmp_path / "pneumoniamnist_224.npz", **{
         f"{split}_{key}": value
         for split in ("train", "val", "test")
@@ -95,7 +100,7 @@ def test_job_command_builds_resnet18_on_medmnist_224(cli, tmp_path):
     })
 
     experiments = load_experiments(os.path.join(ROOT, "jobs/base.yaml"))
-    exp = next(e for e in experiments if e["name"] == "resnet18_pneumoniamnist_224_ann")
+    exp = next(e for e in experiments if e["name"] == "resnet18_pneumoniamnist_224_ann_f1")
     # "python main.py fit --config <config> <overrides...>"
     _, _, _, _, config, *overrides = shlex.split(build_script(exp)[-1])
     # job paths are relative to the repo root; the fixture runs in tmp_path
@@ -111,7 +116,8 @@ def test_job_command_builds_resnet18_on_medmnist_224(cli, tmp_path):
     assert model_config["out_channels"] == 2
     assert built.datamodule.mmap_mode == "r"
     assert built.datamodule.data_path == str(tmp_path)
-    assert built.trainer.logger._run_name.startswith("resnet18_2d_ann_")
+    assert built.trainer.logger._run_name.startswith("resnet18_2d_ann_pneumoniamnist_f1_")
+    assert built.datamodule.fold == 1
 
 
 @pytest.mark.unit
@@ -147,3 +153,20 @@ def test_runs_without_group_are_not_nested(cli):
     built = cli(TASK_CONFIGS[0])
     tags = MlflowClient(os.environ["MLFLOW_TRACKING_URI"]).get_run(built.trainer.logger.run_id).data.tags
     assert "mlflow.parentRunId" not in tags
+
+
+@pytest.mark.unit
+def test_pipeline_ends_with_one_summary_job_per_pipeline():
+    from generate_pipeline import build_pipeline
+
+    experiments = load_experiments(os.path.join(ROOT, "jobs/base.yaml"), timestamp="20260101_120000")
+    pipeline = build_pipeline(experiments)
+
+    assert pipeline["stages"] == ["train", "summarize"]
+    summary = pipeline["summarize-cv"]
+    assert summary["stage"] == "summarize" and summary["when"] == "always"
+    assert "needs" not in summary  # waits for the whole train stage
+    groups = {e["overrides"]["trainer.logger.init_args.tags"]["run_group"] for e in experiments}
+    assert summary["script"] == [
+        "python summarize_cv.py " + " ".join(f"--run-group {g}" for g in sorted(groups))
+    ]

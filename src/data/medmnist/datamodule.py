@@ -5,7 +5,8 @@ import torch
 import lightning as L
 import medmnist
 from medmnist import INFO
-from torch.utils.data import DataLoader, Dataset
+from sklearn.model_selection import StratifiedKFold
+from torch.utils.data import ConcatDataset, DataLoader, Dataset, Subset
 from torchvision.datasets.utils import download_url
 
 
@@ -55,6 +56,14 @@ class MedMNISTDataModule(L.LightningDataModule):
     split alone is ~13.5 GB). An `.npz` cannot be memory-mapped, so its arrays
     are first unpacked once to `<data_path>/<flag>[_<size>]/<split>_images.npy`
     (doubling disk use for that dataset).
+
+    K-fold cross-validation: with `fold` set, the official train and val
+    splits are pooled and divided into `num_folds` stratified folds; fold
+    `fold` becomes the validation set (early stopping, checkpoint selection)
+    and the others the training set. The official test split is never part of
+    a fold, so every fold is scored on the same held-out data and results stay
+    comparable with the MedMNIST benchmarks. `fold_seed` fixes the partition,
+    so every model sees identical folds. `fold=None` keeps the official splits.
     """
 
     def __init__(
@@ -67,6 +76,9 @@ class MedMNISTDataModule(L.LightningDataModule):
         as_rgb: bool = False,
         mmap_mode: str | None = None,
         download: bool = True,
+        fold: int | None = None,
+        num_folds: int = 5,
+        fold_seed: int = 42,
     ):
         super().__init__()
         flag = flag.lower()
@@ -87,6 +99,8 @@ class MedMNISTDataModule(L.LightningDataModule):
             )
         if mmap_mode not in (None, "r"):
             raise ValueError(f"mmap_mode must be None or 'r', got {mmap_mode!r}")
+        if fold is not None and not 0 <= fold < num_folds:
+            raise ValueError(f"fold must be in [0, {num_folds}), got {fold}")
         is_3d = issubclass(dataset_cls, medmnist.dataset.MedMNIST3D)
 
         self.flag = flag
@@ -97,6 +111,9 @@ class MedMNISTDataModule(L.LightningDataModule):
         self.as_rgb = as_rgb
         self.mmap_mode = mmap_mode
         self.download = download
+        self.fold = fold
+        self.num_folds = num_folds
+        self.fold_seed = fold_seed
 
         self.info = info
         self.task = info["task"]
@@ -151,10 +168,25 @@ class MedMNISTDataModule(L.LightningDataModule):
         rgb_input = self.info["n_channels"] == 3
         return MedMNISTSplit(images, labels, rgb_input=rgb_input, as_rgb=self.as_rgb)
 
+    def fold_indices(self, labels: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        """(train, val) indices of fold `self.fold` into the pooled train+val
+        samples, stratified on `labels` so each fold keeps the class balance."""
+        splitter = StratifiedKFold(n_splits=self.num_folds, shuffle=True, random_state=self.fold_seed)
+        folds = list(splitter.split(np.zeros(len(labels)), labels))
+        return folds[self.fold]
+
     def setup(self, stage: str):
         if stage in ("fit", "validate"):
-            self.train_set = self._dataset("train")
-            self.val_set = self._dataset("val")
+            train, val = self._dataset("train"), self._dataset("val")
+            if self.fold is None:
+                self.train_set, self.val_set = train, val
+            else:
+                # Index into the two splits instead of concatenating the arrays,
+                # so memory-mapped images stay on disk
+                pooled = ConcatDataset([train, val])
+                labels = np.concatenate([train.labels, val.labels])[:, 0]
+                train_idx, val_idx = self.fold_indices(labels)
+                self.train_set, self.val_set = Subset(pooled, train_idx), Subset(pooled, val_idx)
 
         if stage in ("test", "predict"):
             self.test_set = self._dataset("test")
