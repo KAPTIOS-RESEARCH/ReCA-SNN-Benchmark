@@ -133,7 +133,7 @@ python main.py fit --config ./config/tasks/classification/train.yaml \
 
 **K-fold cross-validation.** `fold: k` (with `num_folds`, `fold_seed`) pools the official train and val splits and splits them into `num_folds` stratified folds. Fold `k` is the validation set (early stopping, checkpoint selection), and the official test split stays held out for every fold. `fold: null` (default) uses the official splits. A fixed `fold_seed` gives every model identical folds, so models can be compared fold by fold.
 
-After `fit`, every run is scored on the test split using the best checkpoint. Runs are tagged `dataset`, `image_size` and `fold`, and named `<arch>_<dims>_<network>_<dataset>_f<k>_<timestamp>`.
+After `fit`, every run is scored on the test split using the best checkpoint, and only then uploads its checkpoint and ONNX export to MLflow. `--upload_models false` keeps those two files local; metrics and figures are logged either way. `--model.plot_every_n_epochs N` logs the validation confusion-matrix and ROC images every N epochs and on the last one, instead of every epoch. `jobs/base.yaml` sets both (`false`, `10`) for the cross-validation folds, because uploads to the MLflow server are slow. Runs are tagged `dataset`, `image_size` and `fold`, and named `<arch>_<dims>_<network>_<dataset>_f<k>_<timestamp>`.
 
 ### 2.3. SNN options
 

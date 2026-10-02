@@ -11,7 +11,9 @@
     save_weights_only: true
     enable_version_counter: false
 
-- class_path: lightning.pytorch.callbacks.RichProgressBar
+- class_path: lightning.pytorch.callbacks.TQDMProgressBar
+  init_args:
+    refresh_rate: 10
 
 # LR MONITOR
 - class_path: lightning.pytorch.callbacks.LearningRateMonitor

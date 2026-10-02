@@ -115,6 +115,10 @@ def test_job_command_builds_resnet18_on_medmnist_224(cli, tmp_path):
     assert tuple(model_config["input_shape"]) == (1, 1, 224, 224)
     assert model_config["out_channels"] == 2
     assert built.datamodule.mmap_mode == "r"
+    # CV folds keep models local and thin the val images
+    assert "--upload_models false" in shlex.join([config, *overrides])
+    assert built.trainer.checkpoint_callback.upload is False
+    assert built.model.plot_every_n_epochs == 10
     assert built.datamodule.data_path == str(tmp_path)
     assert built.trainer.logger._run_name.startswith("resnet18_2d_ann_pneumoniamnist_f1_")
     assert built.datamodule.fold == 1
@@ -170,3 +174,10 @@ def test_pipeline_ends_with_one_summary_job_per_pipeline():
     assert summary["script"] == [
         "python summarize_cv.py " + " ".join(f"--run-group {g}" for g in sorted(groups))
     ]
+
+
+@pytest.mark.integration
+def test_models_upload_by_default(cli):
+    built = cli(TASK_CONFIGS[0])
+    assert built.trainer.checkpoint_callback.upload is True
+    assert built.model.plot_every_n_epochs == 1

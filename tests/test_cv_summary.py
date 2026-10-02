@@ -22,7 +22,7 @@ def test_aggregate_over_folds_that_reached_each_epoch():
 
 
 @pytest.fixture
-def folds(tmp_path, monkeypatch):
+def folds(tmp_path, monkeypatch, request):
     """Train two folds of a 2-fold run group; the second runs one epoch longer,
     as if early stopping had ended the first sooner."""
     rng = np.random.default_rng(0)
@@ -38,6 +38,7 @@ def folds(tmp_path, monkeypatch):
     monkeypatch.setenv("MLFLOW_TRACKING_URI", uri)
     from main import CustomLightningCLI
 
+    extra = getattr(request, "param", [])
     for fold, epochs in [(0, 2), (1, 3)]:
         CustomLightningCLI(
             args=[
@@ -55,6 +56,7 @@ def folds(tmp_path, monkeypatch):
                 "--trainer.max_epochs", str(epochs),
                 "--trainer.accelerator", "cpu",
                 "--trainer.logger.init_args.tags", json.dumps({"run_group": GROUP}),
+                *extra,
             ],
             save_config_callback=None,
             parser_kwargs={"parser_mode": "omegaconf"},
@@ -115,3 +117,54 @@ def test_unknown_group_is_skipped(tmp_path):
 
     client = MlflowClient(f"sqlite:///{tmp_path / 'mlflow.db'}")
     assert cv.summarize_group(client, "nobody_20260101_000000") is None
+
+
+def _artifacts(client, run_id, path=None):
+    for f in client.list_artifacts(run_id, path):
+        yield from (_artifacts(client, run_id, f.path) if f.is_dir else [f.path])
+
+
+@pytest.fixture
+def upload_order(monkeypatch):
+    """Record, at each checkpoint upload, whether the test metrics existed yet."""
+    from src.callbacks.checkpoint import MLflowModelCheckpoint
+
+    seen = []
+    original = MLflowModelCheckpoint.upload_best_checkpoint
+
+    def recording(self, trainer):
+        seen.append("test_acc" in trainer.callback_metrics)
+        return original(self, trainer)
+
+    monkeypatch.setattr(MLflowModelCheckpoint, "upload_best_checkpoint", recording)
+    return seen
+
+
+@pytest.mark.integration
+def test_models_are_uploaded_after_testing(upload_order, folds):
+    """Default: checkpoint and ONNX reach MLflow, uploaded only once the test
+    split has been scored, so a slow upload never delays the test metrics."""
+    client = folds
+    assert upload_order == [True, True]
+    for run in cv.child_runs(client, cv.find_parent(client, GROUP)):
+        artifacts = set(_artifacts(client, run.info.run_id))
+        assert {"checkpoints/model.ckpt", "checkpoints/model.onnx"} <= artifacts
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize(
+    "folds", [["--upload_models", "false", "--model.plot_every_n_epochs", "2"]], indirect=True
+)
+def test_cv_settings_skip_model_uploads_and_thin_images(folds):
+    client = folds
+    for run in cv.child_runs(client, cv.find_parent(client, GROUP)):
+        artifacts = set(_artifacts(client, run.info.run_id))
+        assert not any(a.startswith("checkpoints/") for a in artifacts)
+        assert "test_acc" in run.data.metrics  # results still logged
+        val_epochs = sorted(
+            int(a.split("+step+")[1].split("+")[0])
+            for a in artifacts if a.startswith("images/val_confusion_matrix") and a.endswith(".png")
+        )
+        # every 2nd epoch, plus the last one
+        last = 1 if run.data.tags["fold"] == "0" else 2
+        assert val_epochs == sorted({e for e in range(last + 1) if e % 2 == 0} | {last})

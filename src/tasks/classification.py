@@ -62,14 +62,21 @@ class ClassificationTask(L.LightningModule):
 
     `model_config.out_channels` is the number of classes (linked from the
     datamodule's `num_classes` by main.py).
+
+    `plot_every_n_epochs` thins the validation confusion-matrix and ROC images
+    (each one an upload to MLflow): they are logged every n-th epoch and on the
+    last one (`max_epochs`). Metrics are logged every epoch and test images
+    always.
     """
 
     def __init__(
         self,
         model_config: ModelConfig,
         criterion: nn.Module = None,
+        plot_every_n_epochs: int = 1,
     ):
         super().__init__()
+        self.plot_every_n_epochs = max(1, plot_every_n_epochs)
         self.model = build_model(model_config)
         self.example_input_array = torch.randn(model_config.input_shape)
 
@@ -125,7 +132,7 @@ class ClassificationTask(L.LightningModule):
         return loss
 
     def on_validation_epoch_end(self):
-        self._log_epoch_metrics("val", plot=not self.trainer.sanity_checking)
+        self._log_epoch_metrics("val", plot=self._plot_this_val_epoch())
 
     def test_step(self, batch, batch_idx):
         loss, probs, y = self.step(batch)
@@ -139,6 +146,12 @@ class ClassificationTask(L.LightningModule):
     def predict_step(self, batch, batch_idx):
         x = batch[0] if isinstance(batch, (tuple, list)) else batch
         return torch.argmax(self(x), dim=1)
+
+    def _plot_this_val_epoch(self) -> bool:
+        if self.trainer.sanity_checking:
+            return False
+        last = self.trainer.max_epochs is not None and self.current_epoch == self.trainer.max_epochs - 1
+        return last or self.current_epoch % self.plot_every_n_epochs == 0
 
     def _update_metrics(self, stage: str, probs: torch.Tensor, y: torch.Tensor) -> None:
         getattr(self, f"{stage}_metrics").update(probs, y)

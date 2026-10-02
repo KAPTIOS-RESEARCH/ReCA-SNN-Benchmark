@@ -178,6 +178,9 @@ def extract_checkpoint_path(config_path: str) -> str | None:
 
 def build_script(exp: dict) -> list[str]:
     def format_value(v):
+        if isinstance(v, bool):
+            # YAML/jsonargparse spelling, not Python's "True"/"False"
+            return "true" if v else "false"
         if v is None:
             # jsonargparse reads the CLI token `null` as None; str(None) would
             # pass the literal string "None" and fail Optional[int]-style checks.

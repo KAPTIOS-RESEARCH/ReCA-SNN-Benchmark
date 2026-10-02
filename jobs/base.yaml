@@ -6,6 +6,8 @@ defaults:
   data.init_args.mmap_mode: r
   data.data_path: /datasets/medmnist
   model.model_config.model_params: {}
+  upload_models: false
+  model.plot_every_n_epochs: 10
 
 experiments:
   - name: ${model}_${dataset}_224_${network}_f${fold}

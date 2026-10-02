@@ -43,6 +43,8 @@ RUN_NAME_FIELDS = ("architecture", "dimensions", "network_type")
 #: Datamodule argument -> run tag, set when the datamodule has that argument.
 DATA_TAG_FIELDS = {"flag": "dataset", "size": "image_size", "fold": "fold"}
 RUN_DIR_FIELDS = ("dirpath", "output_dir")
+#: Callback arguments set from the CLI's `upload_models` option.
+UPLOAD_FIELDS = ("upload",)
 
 #: Matches the `timestamp` OmegaConf resolver above.
 RUN_TIMESTAMP_FORMAT = "%Y%m%d_%H%M%S"
@@ -118,6 +120,11 @@ class CustomLightningCLI(LightningCLI):
 
     def add_arguments_to_parser(self, parser):
         """Derive dataset-determined model arguments instead of duplicating them."""
+        parser.add_argument(
+            "--upload_models", type=bool, default=True,
+            help="Upload the best checkpoint and ONNX export to the MLflow run. "
+                 "Metrics and figures are logged either way.",
+        )
         for attribute, (target, convert) in DATA_LINKS.items():
             parser.link_arguments(
                 "data",
@@ -183,6 +190,9 @@ class CustomLightningCLI(LightningCLI):
             for field in RUN_DIR_FIELDS:
                 if field in init_args:
                     init_args[field] = run_dir
+            for field in UPLOAD_FIELDS:
+                if field in init_args:
+                    init_args[field] = config.upload_models
 
     def _log_merged_config(self) -> None:
         """Archive the config the run actually used.
@@ -214,10 +224,17 @@ class CustomLightningCLI(LightningCLI):
             self._log_merged_config()
 
     def after_fit(self):
+        # Test first: uploads can be slow, and the test metrics should not wait
         self._test_best_checkpoint()
+        config = self.config.get(self.subcommand, self.config)
+        if not config.get("upload_models", True):
+            logging.info("upload_models=false: keeping checkpoint and ONNX export local")
+            return
+        callback = self.trainer.checkpoint_callback
+        if hasattr(callback, "upload_best_checkpoint"):
+            callback.upload_best_checkpoint(self.trainer)
         if isinstance(self.trainer.logger, MLFlowLogger):
             run_dir = f"./logs/{self.trainer.logger._run_name}"
-            # model.ckpt is uploaded by MLflowModelCheckpoint itself.
             artifacts = ["model.onnx", "model_edge.onnx"]
             for name in artifacts:
                 path = os.path.join(run_dir, name)
