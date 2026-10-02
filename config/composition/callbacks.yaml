@@ -34,10 +34,10 @@
     save_to_file: False
     log_level: error
 
-# EARLY STOPPING
-- class_path: lightning.pytorch.callbacks.EarlyStopping
-  init_args:
-    monitor: val_loss
-    patience: 5
-    mode: min
-    verbose: true
+# # EARLY STOPPING
+# - class_path: lightning.pytorch.callbacks.EarlyStopping
+#   init_args:
+#     monitor: val_loss
+#     patience: 5
+#     mode: min
+#     verbose: true

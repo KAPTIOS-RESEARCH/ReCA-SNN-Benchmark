@@ -9,7 +9,8 @@ defaults:
 
 experiments:
   - name: ${model}_${dataset}_224_${network}
-    run_group: medmnist+ 224 ${model}
+    # one MLflow parent run per model per pipeline, e.g. resnet18_20261002_141500
+    run_group: ${model}_${pipeline_timestamp}
     matrix:
       model: [resnet18]
       dataset:

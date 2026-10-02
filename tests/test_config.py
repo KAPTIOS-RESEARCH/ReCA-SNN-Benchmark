@@ -33,17 +33,20 @@ def test_task_config_builds(cli, config):
     built = cli(config)
     model_config = built.model.hparams.model_config
 
-    # linked from MNISTDataModule rather than written in the YAML
+    # linked from the default MedMNIST datamodule (OCTMNIST, 28x28) rather than written in the YAML
+    assert model_config["architecture"] == "resnet18"
     assert model_config["in_channels"] == built.datamodule.input_channels == 1
-    assert model_config["out_channels"] == built.datamodule.num_classes == 10
-    assert built.model(built.model.example_input_array).shape == (1, 10)
+    assert model_config["out_channels"] == built.datamodule.num_classes == 4
+    assert tuple(model_config["input_shape"]) == (1, 1, 28, 28)
+    # eval: ResNet-18 pools 28x28 down to 1x1, where BatchNorm cannot train on a batch of one
+    assert built.model.eval()(built.model.example_input_array).shape == (1, 4)
 
 
 @pytest.mark.integration
 def test_snn_override(cli):
     built = cli(TASK_CONFIGS[0], "--model.init_args.model_config.network_type", "snn")
     assert isinstance(built.model.model, SpikingWrapper)
-    assert built.trainer.logger._run_name.startswith("simple_cnn_2d_snn_")
+    assert built.trainer.logger._run_name.startswith("resnet18_2d_snn_")
 
 
 @pytest.mark.unit
@@ -52,7 +55,7 @@ def test_jobs_expand_to_one_run_per_model_and_medmnist_dataset():
 
     with open(os.path.join(ROOT, "jobs/base.yaml")) as f:
         matrix = yaml.safe_load(f)["experiments"][0]["matrix"]
-    experiments = load_experiments(os.path.join(ROOT, "jobs/base.yaml"))
+    experiments = load_experiments(os.path.join(ROOT, "jobs/base.yaml"), timestamp="20260101_120000")
     by_name = {exp["name"]: exp for exp in experiments}
 
     assert set(by_name) == {
@@ -65,7 +68,10 @@ def test_jobs_expand_to_one_run_per_model_and_medmnist_dataset():
     assert overrides["data.init_args.size"] == 224
     assert overrides["model.model_config.architecture"] == model
     assert overrides["model.model_config.network_type"] == "ann"
-    assert overrides["trainer.logger.init_args.tags"]["run_group"] == f"medmnist+ 224 {model}"
+    # every job of one pipeline shares the group of its model
+    assert {e["overrides"]["trainer.logger.init_args.tags"]["run_group"] for e in experiments} == {
+        f"{m}_20260101_120000" for m in matrix["model"]
+    }
     # the datamodule swap must precede the flags that override its fields
     keys = list(overrides)
     assert all(keys.index("data") < keys.index(k) for k in keys if k.startswith("data."))
@@ -106,3 +112,38 @@ def test_job_command_builds_resnet18_on_medmnist_224(cli, tmp_path):
     assert built.datamodule.mmap_mode == "r"
     assert built.datamodule.data_path == str(tmp_path)
     assert built.trainer.logger._run_name.startswith("resnet18_2d_ann_")
+
+
+@pytest.mark.unit
+def test_pipeline_timestamp_is_taken_once_per_pipeline():
+    experiments = load_experiments(os.path.join(ROOT, "jobs/base.yaml"))
+    groups = {e["overrides"]["trainer.logger.init_args.tags"]["run_group"] for e in experiments}
+    models = {e["overrides"]["model.model_config.architecture"] for e in experiments}
+    assert len(groups) == len(models)
+
+
+@pytest.mark.integration
+def test_runs_of_a_group_nest_under_one_parent(cli, tmp_path):
+    from mlflow import MlflowClient
+
+    group = ["--trainer.logger.init_args.tags", '{"run_group": "resnet18_20260101_120000"}']
+    first = cli(TASK_CONFIGS[0], *group)
+    second = cli(TASK_CONFIGS[0], *group)
+    other = cli(TASK_CONFIGS[0], "--trainer.logger.init_args.tags", '{"run_group": "mobilevit_20260101_120000"}')
+
+    client = MlflowClient(os.environ["MLFLOW_TRACKING_URI"])
+    parent_of = lambda built: client.get_run(built.trainer.logger.run_id).data.tags["mlflow.parentRunId"]
+    assert parent_of(first) == parent_of(second) != parent_of(other)
+
+    parent = client.get_run(parent_of(first))
+    assert parent.info.run_name == "resnet18_20260101_120000"
+    assert parent.info.status == "FINISHED"
+
+
+@pytest.mark.integration
+def test_runs_without_group_are_not_nested(cli):
+    from mlflow import MlflowClient
+
+    built = cli(TASK_CONFIGS[0])
+    tags = MlflowClient(os.environ["MLFLOW_TRACKING_URI"]).get_run(built.trainer.logger.run_id).data.tags
+    assert "mlflow.parentRunId" not in tags

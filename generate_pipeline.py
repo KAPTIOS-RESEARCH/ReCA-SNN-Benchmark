@@ -4,6 +4,7 @@ import os
 import json
 import shlex
 import itertools
+from datetime import datetime
 
 _PROJECT_ROOT = os.path.dirname(os.path.abspath(__file__))
 
@@ -84,13 +85,26 @@ def expand_matrix(matrix: dict | None) -> list[dict]:
             for values in itertools.product(*(matrix[k] for k in keys))]
 
 
-def load_experiments(path: str = "./jobs/base.yaml") -> list[dict]:
+#: Same format as main.py's run-name timestamp.
+PIPELINE_TIMESTAMP_FORMAT = "%Y%m%d_%H%M%S"
+
+
+def load_experiments(path: str = "./jobs/base.yaml", timestamp: str | None = None) -> list[dict]:
+    """Expand a jobs file into one experiment per matrix combination.
+
+    `${pipeline_timestamp}` is available everywhere: taken once per call, i.e.
+    once per generated pipeline, so e.g. `run_group: ${model}_${pipeline_timestamp}`
+    gives every job of the pipeline the same MLflow group.
+    """
     with open(path) as f:
         document = resolve_includes(yaml.safe_load(f))
 
     default_config = document.get("config")
     shared_overrides = document.get("defaults") or {}
-    shared_vars = document.get("vars") or {}
+    shared_vars = {
+        "pipeline_timestamp": timestamp or datetime.now().strftime(PIPELINE_TIMESTAMP_FORMAT),
+        **(document.get("vars") or {}),
+    }
 
     experiments = []
     for exp in document["experiments"]:
@@ -107,8 +121,8 @@ def load_experiments(path: str = "./jobs/base.yaml") -> list[dict]:
                 overrides = deep_merge(overrides, layer)
 
             # `run_group` labels every job a matrix expands to with one shared
-            # MLflow tag, so a sweep's runs can be pulled back together in the UI. It rides on the logger's tags,
-            # which main.py preserves and merges the run identity into.
+            # MLflow tag. It rides on the logger's tags, which main.py preserves,
+            # and main.py nests each run under a parent run named after the group.
             run_group = exp.get("run_group")
             if run_group:
                 tag_key = "trainer.logger.init_args.tags"

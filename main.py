@@ -77,6 +77,37 @@ DATA_LINKS = {
 }
 
 
+def _group_parent_run(tracking_uri, experiment_name: str, group: str) -> str:
+    """Find or create the parent run that every run tagged `run_group=<group>`
+    nests under, so a pipeline's runs appear grouped in the MLflow UI.
+
+    Looked up by tag rather than created up front: the first job of a pipeline
+    creates it and later jobs reuse it. Jobs run one at a time (shared
+    `resource_group`), so two cannot race to create it.
+    """
+    from mlflow import MlflowClient
+
+    client = MlflowClient(tracking_uri)
+    experiment = client.get_experiment_by_name(experiment_name)
+    experiment_id = experiment.experiment_id if experiment else client.create_experiment(experiment_name)
+
+    found = client.search_runs(
+        [experiment_id],
+        filter_string=f"tags.run_group = '{group}' AND tags.group_parent = 'true'",
+        max_results=1,
+    )
+    if found:
+        return found[0].info.run_id
+
+    tags = {"run_group": group, "group_parent": "true"}
+    if os.environ.get("CI_PIPELINE_URL"):
+        tags["pipeline_url"] = os.environ["CI_PIPELINE_URL"]
+    parent = client.create_run(experiment_id, run_name=group, tags=tags)
+    # A container only: nothing is logged to it, so close it straight away
+    client.set_terminated(parent.info.run_id)
+    return parent.info.run_id
+
+
 class CustomLightningCLI(LightningCLI):
 
     def __init__(self, *args, **kwargs):
@@ -121,6 +152,12 @@ class CustomLightningCLI(LightningCLI):
             logger.init_args.run_name = run_name
             tags = dict(logger.init_args.tags or {})
             tags.update(identity)
+            if tags.get("run_group"):
+                tags["mlflow.parentRunId"] = _group_parent_run(
+                    logger.init_args.get("tracking_uri"),
+                    logger.init_args.get("experiment_name") or "lightning_logs",
+                    str(tags["run_group"]),
+                )
             logger.init_args.tags = tags
 
         run_dir = os.path.join(".", "logs", run_name)
