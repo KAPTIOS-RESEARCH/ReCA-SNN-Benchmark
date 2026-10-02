@@ -15,18 +15,24 @@ build-image:
   tags:
     - kaptios-ai-gpu
   image: docker:latest
+  # Runs on every branch pipeline: `rules:` cannot see whether the image exists
+  # on the host, so the script decides. The image is labelled with a hash of
+  # the files it is built from, and rebuilt only when it is missing (never
+  # built, or pruned) or that hash changed; otherwise the job ends in seconds.
   script:
     - export DOCKER_HOST=unix:///var/run/docker.sock DOCKER_TLS_CERTDIR=""
     - docker version
-    - docker build -f Dockerfile.ci -t "$TRAIN_IMAGE" .
+    - DEPS_HASH=$(cat pyproject.toml uv.lock Dockerfile.ci | sha256sum | cut -d' ' -f1)
+    - BUILT_HASH=$(docker image inspect "$TRAIN_IMAGE" --format '{{ index .Config.Labels "deps.hash" }}' 2>/dev/null || true)
+    - |
+      if [ "$BUILT_HASH" = "$DEPS_HASH" ]; then
+        echo "$TRAIN_IMAGE is up to date (deps.hash=$DEPS_HASH), skipping build"
+      else
+        echo "Building $TRAIN_IMAGE: built hash '${BUILT_HASH:-<no image>}' != current '$DEPS_HASH'"
+        docker build -f Dockerfile.ci --label "deps.hash=$DEPS_HASH" -t "$TRAIN_IMAGE" .
+      fi
   rules:
     - if: $CI_COMMIT_BRANCH
-      changes:
-        - pyproject.toml
-        - uv.lock
-        - Dockerfile.ci
-      when: on_success
-    - when: never
 
 generate-pipeline:
   extends: .train_rules
