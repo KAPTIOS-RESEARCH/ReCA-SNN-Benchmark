@@ -1,0 +1,61 @@
+[project]
+name = "via-rsnn"
+version = "0.1.0"
+description = "ANN and SNN experiments built on the Neural Weaver template"
+readme = "README.md"
+authors = [{ name = "Brad Niepceron", email = "brad.niepce@kaptios.com" }]
+requires-python = ">=3.11,<3.15"
+
+dependencies = [
+    "codecarbon>=3.2.6",
+    "dotenv>=0.9.9",
+    "jsonargparse[signatures]>=4.47.0",
+    "lightning>=2.6.1",
+    "matplotlib>=3.10.8",
+    "mlflow>=3.10.1",
+    "omegaconf>=2.3.0",
+    "onnx>=1.20.1",
+    "onnxruntime>=1.23.2",
+    "onnxscript>=0.4.0",
+    "psutil>=7.2.2",
+    "rich>=14.0.0",
+    "seaborn>=0.13.2",
+    "spikingjelly>=2.0.0.dev1",
+    "torch>=2.11.0",
+    "torchinfo>=1.8.0",
+    "torchmetrics>=1.9.0",
+    "torchvision>=0.26.0",
+]
+
+[project.optional-dependencies]
+cuda = [
+  "cupy-cuda13x>=14.1.1",
+  "onnxruntime-gpu>=1.27.0",
+]
+
+[tool.uv.sources]
+spikingjelly = { git = "https://github.com/fangwei123456/spikingjelly.git", rev = "2797c5575515b59d7f09a3d5b732d6d25e148d13" }
+torch = [
+  { index = "pytorch-cpu", marker = "sys_platform != 'linux'" },
+  { index = "pytorch-cu132", marker = "sys_platform == 'linux'" },
+]
+torchvision = [
+  { index = "pytorch-cpu", marker = "sys_platform != 'linux'" },
+  { index = "pytorch-cu132", marker = "sys_platform == 'linux'" },
+]
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[[tool.uv.index]]
+name = "pytorch-cu132"
+url = "https://download.pytorch.org/whl/cu132"
+explicit = true
+
+[dependency-groups]
+dev = [
+    "ipykernel>=7.3.0",
+    "pytest>=9.0.3",
+]

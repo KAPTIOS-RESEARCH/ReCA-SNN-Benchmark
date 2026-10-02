@@ -1,0 +1,37 @@
+# Version control / IDE
+.git
+.gitignore
+.idea
+.vscode
+
+# Local Python env — rebuilt inside the image from uv.lock
+.venv
+.python-version
+__pycache__
+*.pyc
+.pytest_cache
+
+# Secrets and local config — pass at runtime via --env-file / -v instead
+.env
+.env.*
+.mcp.json
+.claude
+
+# Data and run outputs — mount these at runtime, don't bake them in
+/data
+logs/
+*.ckpt
+*.onnx
+model.pkl
+private_folder
+output.log
+.cometml-runs/
+powermetrics_log.txt
+
+# Notebooks / docs not needed for training
+notebooks
+*.ipynb
+
+# Docker
+Dockerfile
+.dockerignore

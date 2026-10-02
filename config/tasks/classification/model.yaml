@@ -1,0 +1,26 @@
+class_path: src.tasks.classification.ClassificationTask
+init_args:
+  model_config:
+    # in_channels / out_channels are linked from the datamodule
+    # (`input_channels` / `num_classes`) by main.py -- do not set them here.
+    # [B, C, H, W]; the channel entry is corrected to the linked in_channels.
+    input_shape: [1, 1, 28, 28]
+    architecture: simple_cnn
+    dimensions: 2d
+    conv_type: standard
+    norm_type: batch
+    pool_type: max_pooling
+    # ann | snn -- the same blueprint is built with torch.nn layers + ReLU, or
+    # spikingjelly layers + LIF neurons wrapped in a SpikingWrapper.
+    network_type: ann
+    model_params:
+      channels: [32, 64]
+      hidden_features: 128
+    # Only read when network_type is snn.
+    snn_config:
+      n_steps: 4
+      readout: rate
+  criterion:
+    class_path: torch.nn.CrossEntropyLoss
+    init_args:
+      reduction: mean

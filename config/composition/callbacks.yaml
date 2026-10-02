@@ -1,0 +1,52 @@
+# CHECKPOINT
+- class_path: src.callbacks.checkpoint.MLflowModelCheckpoint
+  init_args:
+    monitor: val_loss
+    mode: min
+    save_top_k: 1
+    filename: model
+    # rewritten to ./logs/<run_name> by CustomLightningCLI
+    dirpath: ./logs
+    artifact_path: checkpoints
+    save_weights_only: true
+    enable_version_counter: false
+
+# MEMORY GUARD
+- class_path: src.callbacks.memory_guard.MemoryGuardCallback
+  init_args:
+    max_memory_fraction: 0.9
+    # must match the optimizer family in config/composition/optimizer.yaml
+    optimizer: adamw
+
+# PROGRESS BAR
+- class_path: lightning.pytorch.callbacks.RichProgressBar
+
+# LR MONITOR
+- class_path: lightning.pytorch.callbacks.LearningRateMonitor
+  init_args:
+    logging_interval: epoch
+
+# ONNX EXPORT
+- class_path: src.callbacks.export.ONNXExportCallback
+  init_args:
+    # rewritten to ./logs/<run_name> by CustomLightningCLI
+    output_dir: ./logs
+    model_name: model
+    verbose: True
+    # also write a static-shape, low-opset `model_edge.onnx` (TensorRT / Jetson)
+    edge: False
+
+# CODE CARBON
+- class_path: src.callbacks.codecarbon.CodeCarbonCallback
+  init_args:
+    project_name: via-rsnn
+    save_to_file: False
+    log_level: error
+
+# EARLY STOPPING
+- class_path: lightning.pytorch.callbacks.EarlyStopping
+  init_args:
+    monitor: val_loss
+    patience: 5
+    mode: min
+    verbose: true

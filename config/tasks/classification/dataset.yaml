@@ -1,0 +1,5 @@
+class_path: MNISTDataModule
+init_args:
+  data_path: ./data
+  batch_size: 64
+  num_workers: 4

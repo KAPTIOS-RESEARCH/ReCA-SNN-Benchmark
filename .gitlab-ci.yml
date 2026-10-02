@@ -1,0 +1,60 @@
+# build-image -> generate-pipeline -> trigger-experiments
+#
+# Training jobs run on a dependency-baked image kept in the GPU host's local
+# Docker store (no registry): `build-image` rebuilds it whenever the
+# dependencies change, and the runner's `pull_policy = "if-not-present"` makes
+# the generated jobs pick it up locally.
+stages:
+  - build
+  - generate
+  - train
+
+variables:
+  TRAIN_IMAGE: "via-rsnn-train:latest"
+
+.train_rules:
+  rules:
+    - when: manual
+      allow_failure: false
+
+build-image:
+  stage: build
+  tags:
+    - kaptios-ai-gpu
+  image: docker:latest
+  script:
+    - docker build -f Dockerfile.ci -t "$TRAIN_IMAGE" .
+  rules:
+    - if: $CI_COMMIT_BRANCH
+      changes:
+        - pyproject.toml
+        - uv.lock
+        - Dockerfile.ci
+      when: on_success
+    - when: never
+
+generate-pipeline:
+  extends: .train_rules
+  stage: generate
+  tags:
+    - kaptios-ai-gpu
+  image: "$TRAIN_IMAGE"
+  needs:
+    - job: build-image
+      optional: true
+  script:
+    - python generate_pipeline.py jobs/base.yaml
+  artifacts:
+    paths:
+      - generated-pipeline.yml
+
+trigger-experiments:
+  extends: .train_rules
+  stage: train
+  needs:
+    - job: generate-pipeline
+  trigger:
+    include:
+      - artifact: generated-pipeline.yml
+        job: generate-pipeline
+    strategy: depend

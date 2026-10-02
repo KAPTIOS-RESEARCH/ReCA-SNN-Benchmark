@@ -1,0 +1,11 @@
+# One CI job per matrix combination: `python generate_pipeline.py [jobs/<file>.yaml]`
+# Overrides are `--<dotted.key> <value>` flags on top of `config`.
+config: ./config/tasks/classification/train.yaml
+
+experiments:
+  - name: mnist_${network}
+    run_group: mnist classification
+    matrix:
+      network: [ann, snn]
+    overrides:
+      - ${include:jobs/composition/networks/${network}.yaml}

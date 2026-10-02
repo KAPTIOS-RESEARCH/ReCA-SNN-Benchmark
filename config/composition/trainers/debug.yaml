@@ -1,0 +1,10 @@
+# One train + one val batch, no checkpointing, no logging -- a smoke test that
+# the composed config builds and a step runs end to end.
+max_epochs: 1
+fast_dev_run: True
+callbacks: ${include:config/composition/callbacks.yaml}
+logger:
+  class_path: lightning.pytorch.loggers.MLFlowLogger
+  init_args:
+    experiment_name: debug
+    tracking_uri: ${oc.env:MLFLOW_TRACKING_URI}

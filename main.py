@@ -1,0 +1,193 @@
+import logging, warnings, os, sys, tempfile, torch, yaml
+os.environ["PYTORCH_CUDA_ALLOC_CONF"] = "expandable_segments:True"
+torch.set_float32_matmul_precision('medium')
+from src.models import *
+from src.data import *
+warnings.filterwarnings("ignore")
+from lightning.pytorch.cli import LightningCLI
+from lightning.pytorch.loggers import MLFlowLogger
+from omegaconf import OmegaConf
+from datetime import datetime
+from dotenv import load_dotenv
+
+_PROJECT_ROOT = os.path.dirname(os.path.abspath(__file__))
+
+def _include(path, *, _root_):
+    node = OmegaConf.load(os.path.join(_PROJECT_ROOT, path))
+    node._set_parent(_root_)
+    return node
+
+OmegaConf.register_new_resolver(
+    "timestamp",
+    lambda fmt="%Y%m%d_%H%M%S": datetime.now().strftime(fmt),
+)
+OmegaConf.register_new_resolver("include", _include)
+OmegaConf.register_new_resolver("classname", lambda p: str(p).rsplit(".", 1)[-1])
+
+PROJECT_NAME = "via_rsnn"
+
+def setup_logging() -> None:
+    fmt = f"%(asctime)s - {PROJECT_NAME} - %(levelname)s - %(message)s"
+    logging.basicConfig(
+        level=logging.INFO,
+        format=fmt,
+        stream=sys.stdout,
+        force=True,
+    )
+
+    for name in ("lightning.pytorch", "lightning", "pytorch_lightning"):
+        logging.getLogger(name).propagate = False
+
+
+RUN_NAME_FIELDS = ("architecture", "dimensions", "network_type")
+RUN_DIR_FIELDS = ("dirpath", "output_dir")
+
+#: Matches the `timestamp` OmegaConf resolver above.
+RUN_TIMESTAMP_FORMAT = "%Y%m%d_%H%M%S"
+
+def _datamodule_attribute(name: str, target: str):
+    """Build a `compute_fn` reading `name` off the instantiated datamodule.
+
+    Linked rather than written in the model config: input width and class
+    count are properties of the dataset, so hand-authoring them in a second
+    place only lets the two drift apart.
+    """
+    def compute(datamodule) -> int:
+        value = getattr(datamodule, name, None)
+        if value is None:
+            raise ValueError(
+                f"{type(datamodule).__name__} does not expose `{name}`; add it "
+                f"so {target} can be derived from the data."
+            )
+        return int(value)
+    return compute
+
+
+#: Datamodule attribute -> model argument it determines.
+DATA_LINKS = {
+    "input_channels": "model.init_args.model_config.in_channels",
+    "num_classes": "model.init_args.model_config.out_channels",
+}
+
+
+class CustomLightningCLI(LightningCLI):
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        setup_logging()
+
+    def add_arguments_to_parser(self, parser):
+        """Derive dataset-determined model arguments instead of duplicating them."""
+        for attribute, target in DATA_LINKS.items():
+            parser.link_arguments(
+                "data",
+                target,
+                compute_fn=_datamodule_attribute(attribute, target),
+                apply_on="instantiate",
+            )
+
+    def before_instantiate_classes(self):
+        """Point the run's name, tags and artifact paths at the model that will
+        actually run.
+
+        OmegaConf resolves ``${...}`` as each config file loads, which is before
+        the CLI (and so `jobs/*.yaml`) overrides are merged. Anything
+        interpolated out of ``model_config`` therefore froze at the base file's
+        values: every experiment reported the base architecture and wrote its
+        checkpoint to the same directory, overwriting the previous run.
+        Deriving here -- after the merge, before objects are built -- keeps them
+        in step whatever the override path.
+
+        The name carries a timestamp, so re-running one experiment neither
+        collides in MLflow nor overwrites the previous run's artifacts. It is
+        taken once here and reused for the directory, which is what keeps the
+        two matched.
+        """
+        config = self.config.get(self.subcommand, self.config)
+        model_config = config.model.init_args.model_config
+        identity = {field: str(model_config[field]) for field in RUN_NAME_FIELDS}
+        started_at = datetime.now().strftime(RUN_TIMESTAMP_FORMAT)
+        run_name = "_".join([*(identity[field] for field in RUN_NAME_FIELDS), started_at])
+
+        logger = config.trainer.logger
+        if logger and "MLFlowLogger" in str(logger.class_path):
+            logger.init_args.run_name = run_name
+            tags = dict(logger.init_args.tags or {})
+            tags.update(identity)
+            logger.init_args.tags = tags
+
+        run_dir = os.path.join(".", "logs", run_name)
+        for callback in config.trainer.callbacks or []:
+            init_args = getattr(callback, "init_args", None)
+            if init_args is None:
+                continue
+            for field in RUN_DIR_FIELDS:
+                if field in init_args:
+                    init_args[field] = run_dir
+
+    def _log_merged_config(self) -> None:
+        """Archive the config the run actually used.
+
+        Logging the base file straight off disk recorded it as written, without
+        the `jobs/*.yaml` overrides layered on -- so a sweep attached four
+        identical configs, none matching the run beside them. Dumping the parsed
+        config instead captures the merged result, including the derived run
+        name and artifact paths.
+        """
+        merged = self.parser.dump(self.config, format="yaml", skip_none=False)
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "config.yaml")
+            with open(path, "w") as handle:
+                handle.write(merged)
+            self.trainer.logger.experiment.log_artifact(
+                self.trainer.logger.run_id,
+                path,
+                artifact_path="configs",
+            )
+
+    def before_fit(self):
+        setup_logging()
+        if isinstance(self.trainer.logger, MLFlowLogger):
+            if self.trainer.logger.tags:
+                self.trainer.logger.tags = {
+                    k: str(v) for k, v in self.trainer.logger.tags.items()
+                }
+            self._log_merged_config()
+
+    def after_fit(self):
+        if isinstance(self.trainer.logger, MLFlowLogger):
+            run_dir = f"./logs/{self.trainer.logger._run_name}"
+            # model.ckpt is uploaded by MLflowModelCheckpoint itself.
+            artifacts = ["model.onnx", "model_edge.onnx"]
+            for name in artifacts:
+                path = os.path.join(run_dir, name)
+                if os.path.exists(path):
+                    self.trainer.logger.experiment.log_artifact(
+                        self.trainer.logger.run_id,
+                        path,
+                        artifact_path="checkpoints",
+                    )
+                else:
+                    # model_edge.onnx only exists with ONNXExportCallback(edge=True)
+                    logging.info("Skipping missing artifact: %s", path)
+
+
+def cli_main():
+    setup_logging()
+
+    if os.path.exists(".env"):
+        load_dotenv(".env")
+        logging.info("Loaded .env")
+    elif os.path.exists(".env.example"):
+        load_dotenv(".env.example")
+        logging.info("Loaded .env.example")
+    else:
+        logging.error("No .env or .env.example file found")
+
+    cli = CustomLightningCLI(
+        run=True,
+        save_config_callback=None,
+        parser_kwargs={"parser_mode": "omegaconf"},
+    )
+if __name__ == "__main__":
+    cli_main()

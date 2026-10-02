@@ -1,0 +1,5 @@
+class_path: torch.optim.lr_scheduler.CosineAnnealingLR
+init_args:
+  # keep in step with trainer.max_epochs (config/composition/trainers/base.yaml)
+  T_max: 20
+  eta_min: 1.0e-6
