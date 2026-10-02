@@ -16,6 +16,8 @@ build-image:
     - kaptios-ai-gpu
   image: docker:latest
   script:
+    - export DOCKER_HOST=unix:///var/run/docker.sock DOCKER_TLS_CERTDIR=""
+    - docker version
     - docker build -f Dockerfile.ci -t "$TRAIN_IMAGE" .
   rules:
     - if: $CI_COMMIT_BRANCH
