@@ -2,6 +2,12 @@
 .idea
 __pycache__
 .env
+.env.example
+.env.example/
+mlflow.db
+private/
+private
+pyproject.toml
 /data
 .cometml-runs/
 powermetrics_log.txt
@@ -19,3 +25,5 @@ generated-pipeline.yml
 .claude
 .mcp.json
 /mlruns
+.env.example
+.env.example

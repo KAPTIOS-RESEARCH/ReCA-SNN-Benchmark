@@ -62,7 +62,7 @@ class ClassificationTask(L.LightningModule):
         model_config: ModelConfig,
         criterion: nn.Module = None,
         plot_every_n_epochs: int = 1,
-        test_every_epoch: bool = False,
+        test_every_epoch: bool = True,
     ):
         super().__init__()
         self.plot_every_n_epochs = max(1, plot_every_n_epochs)
@@ -119,6 +119,7 @@ class ClassificationTask(L.LightningModule):
 
     def on_train_epoch_start(self):
         self._train_epoch_seconds = 0.0
+        
 
     def on_train_batch_start(self, batch, batch_idx):
         self._train_batch_started_at = time.perf_counter()
@@ -130,12 +131,13 @@ class ClassificationTask(L.LightningModule):
         self._train_batch_started_at = None
 
     def on_train_epoch_end(self):
-        self.log(
+        self.log("epoch", self.current_epoch + 1, on_step=False, on_epoch=True)
+        """self.log(
             "train_epoch_time_seconds",
             self._train_epoch_seconds,
             on_step=False,
             on_epoch=True,
-        )
+        )"""
 
     def validation_step(self, batch, batch_idx):
         loss, probs, y = self.step(batch)

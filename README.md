@@ -38,7 +38,7 @@ curl -LsSf https://astral.sh/uv/install.sh | sh
 
 ```bash
 git clone <repository-url>
-cd via-rsnn
+cd via-rsnn-benchmark
 uv venv
 source .venv/bin/activate
 uv sync              # uv sync --extra cuda  -> cupy backend for SNNs on GPU
@@ -70,6 +70,12 @@ The template ships one task: **MNIST classification**, trainable as an ANN or an
 ```bash
 # ANN (default)
 python main.py fit --config ./config/tasks/classification/train.yaml
+
+# ANN (no logs from Lighthning to MLflow, no ONNX files)
+python3 main.py fit \
+  --config ./config/tasks/classification/train.yaml \
+  --trainer.logger false \ 
+  --upload_models false
 
 # SNN: same blueprint, spikingjelly layers + LIF neurons, rate-coded over n_steps
 python main.py fit --config ./config/tasks/classification/train.yaml \
