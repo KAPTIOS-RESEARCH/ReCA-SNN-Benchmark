@@ -8,9 +8,10 @@ defaults:
   model.model_config.model_params: {}
   upload_models: false
   model.plot_every_n_epochs: 20
+  model.test_every_epoch: true
 
 experiments:
-  - name: ${model}_${dataset}_224_${network}_f${fold}
+  - name: ${model}_${dataset}_224_${network}_s${seed}
     run_group: ${model}_${pipeline_timestamp}
     matrix:
       model: [efficientnet]
@@ -20,10 +21,9 @@ experiments:
         - bloodmnist
         - organamnist
       network: [ann]
-      fold: [0, 1, 2]
+      seed: [0, 1, 2]
     overrides:
       - data.init_args.flag: ${dataset}
-        data.init_args.fold: ${fold}
-        data.init_args.num_folds: 3
+        seed_everything: ${seed}
         model.model_config.architecture: ${model}
       - ${include:jobs/composition/networks/${network}.yaml}

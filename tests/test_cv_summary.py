@@ -77,14 +77,24 @@ def test_folds_are_tagged_tested_and_summarized(folds):
     for run in children:
         assert run.data.tags["dataset"] == "breastmnist"
         assert run.data.tags["fold"] in {"0", "1"}
+        assert run.data.tags["seed"] == "62"
         for key in ("test_acc", "test_auroc", "train_loss_epoch", "train_acc", "val_loss"):
             assert key in run.data.metrics
+        # energy: training and validation per epoch, testing once (final test)
+        rid = run.info.run_id
+        epochs = len(client.get_metric_history(rid, "val_loss"))
+        for phase in ("training", "validation"):
+            for kind in ("energy", "emissions"):
+                history = client.get_metric_history(rid, f"{phase}_{kind}")
+                assert len(history) == epochs and all(m.value >= 0 for m in history), (phase, kind)
+        assert len(client.get_metric_history(rid, "testing_energy")) == 1
 
     summaries = cv.summarize_group(client, GROUP)
     pair = "simple_cnn_breastmnist"
     assert set(summaries) == {pair}
     summary = summaries[pair]
-    assert summary["n_folds"] == 2 and summary["folds"] == ["0", "1"]
+    # train.yaml's seed_everything (62) also tags every run
+    assert summary["n_runs"] == 2 and summary["runs"] == ["fold 0, seed 62", "fold 1, seed 62"]
 
     # folds aligned on epoch; the last epoch only had the longer fold
     val_loss = summary["curves"]["val_loss"]
@@ -100,7 +110,7 @@ def test_folds_are_tagged_tested_and_summarized(folds):
     assert [m.value for m in sorted(history, key=lambda m: m.step)] == pytest.approx(val_loss["mean"])
     metrics = client.get_run(run_id).data.metrics
     assert metrics[f"{pair}/test_acc_mean"] == pytest.approx(np.mean(test_acc))
-    assert metrics[f"{pair}/n_folds"] == 2
+    assert metrics[f"{pair}/n_runs"] == 2
 
     artifacts = {a.path for a in client.list_artifacts(run_id)}
     assert "cv_summary.json" in artifacts
@@ -168,3 +178,42 @@ def test_cv_settings_skip_model_uploads_and_thin_images(folds):
         # every 2nd epoch, plus the last one
         last = 1 if run.data.tags["fold"] == "0" else 2
         assert val_epochs == sorted({e for e in range(last + 1) if e % 2 == 0} | {last})
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("folds", [["--model.test_every_epoch", "true"]], indirect=True)
+def test_test_every_epoch_logs_curves_and_skips_final_test(folds):
+    client = folds
+    runs = cv.child_runs(client, cv.find_parent(client, GROUP))
+    for run in runs:
+        rid = run.info.run_id
+        test_steps = sorted(m.step for m in client.get_metric_history(rid, "test_acc"))
+        val_steps = sorted(m.step for m in client.get_metric_history(rid, "val_acc"))
+        # one test point per epoch, logged with the val metrics
+        assert test_steps == val_steps and len(test_steps) == (2 if run.data.tags["fold"] == "0" else 3)
+        # energy per phase per epoch, test pass measured apart from validation;
+        # no extra point from a separate test run after fit
+        for phase in ("training", "validation", "testing"):
+            steps = sorted(m.step for m in client.get_metric_history(rid, f"{phase}_energy"))
+            assert steps == val_steps, phase
+
+    pair = "simple_cnn_breastmnist"
+    summary = cv.summarize_group(client, GROUP)[pair]
+    assert summary["curves"]["test_acc"]["epoch"] == [0, 1, 2]
+    assert summary["curves"]["test_loss"]["n"] == [2, 2, 1]
+
+    # reported test score: each run's value at its lowest-val_loss epoch
+    expected = []
+    for run in runs:
+        history = {m.step: m.value for m in client.get_metric_history(run.info.run_id, "epoch")}
+        val = cv.epoch_curve(client, run.info.run_id, "val_loss", history)
+        test = cv.epoch_curve(client, run.info.run_id, "test_acc", history)
+        expected.append(test[min(val, key=val.get)])
+    assert summary["test"]["acc"]["mean"] == pytest.approx(np.mean(expected))
+
+
+@pytest.mark.integration
+def test_without_test_every_epoch_there_is_no_test_curve(folds):
+    summary = cv.summarize_group(folds, GROUP)["simple_cnn_breastmnist"]
+    assert not any(key.startswith("test_") for key in summary["curves"])
+    assert "acc" in summary["test"]

@@ -166,6 +166,12 @@ class CustomLightningCLI(LightningCLI):
             name_parts.append(data_tags["dataset"])
         if "fold" in data_tags:
             name_parts.append(f"f{data_tags['fold']}")
+        seed = config.get("seed_everything")
+        # an int seed; `seed_everything` may also be a bool (and 0 == False, 1 == True)
+        if isinstance(seed, int) and not isinstance(seed, bool):
+            # repeated runs of one experiment differ only by seed
+            data_tags["seed"] = str(seed)
+            name_parts.append(f"s{seed}")
         run_name = "_".join([*name_parts, started_at])
 
         logger = config.trainer.logger
@@ -224,8 +230,12 @@ class CustomLightningCLI(LightningCLI):
             self._log_merged_config()
 
     def after_fit(self):
-        # Test first: uploads can be slow, and the test metrics should not wait
-        self._test_best_checkpoint()
+        # Test first: uploads can be slow, and the test metrics should not wait.
+        # A task testing every epoch has already logged its test curve.
+        if getattr(self.model, "test_every_epoch", False):
+            logging.info("test_every_epoch=true: test split was scored every epoch, skipping final test")
+        else:
+            self._test_best_checkpoint()
         config = self.config.get(self.subcommand, self.config)
         if not config.get("upload_models", True):
             logging.info("upload_models=false: keeping checkpoint and ONNX export local")

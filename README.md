@@ -59,7 +59,7 @@ MLFLOW_TRACKING_PASSWORD="password"
 
 For a quick local run without a server, `MLFLOW_TRACKING_URI="sqlite:///mlflow.db"` works too.
 
-Each run is named `<architecture>_<dimensions>_<network_type>_<timestamp>` and tagged with the same fields. It logs the merged config (`configs/config.yaml`), the best checkpoint and the ONNX export (`checkpoints/`), per-epoch validation confusion matrices, and CodeCarbon energy/emissions.
+Each run is named `<architecture>_<dimensions>_<network_type>_<timestamp>` and tagged with the same fields. It logs the merged config (`configs/config.yaml`), the best checkpoint and the ONNX export (`checkpoints/`), per-epoch validation confusion matrices, and CodeCarbon energy (kWh) and emissions (kg CO2eq) per epoch for each phase: `training_*`, `validation_*` and `testing_*` (every epoch with `test_every_epoch`, otherwise once for the final test).
 
 ## 2. Run training
 
@@ -133,7 +133,7 @@ python main.py fit --config ./config/tasks/classification/train.yaml \
 
 **K-fold cross-validation.** `fold: k` (with `num_folds`, `fold_seed`) pools the official train and val splits and splits them into `num_folds` stratified folds. Fold `k` is the validation set (early stopping, checkpoint selection), and the official test split stays held out for every fold. `fold: null` (default) uses the official splits. A fixed `fold_seed` gives every model identical folds, so models can be compared fold by fold.
 
-After `fit`, every run is scored on the test split using the best checkpoint, and only then uploads its checkpoint and ONNX export to MLflow. `--upload_models false` keeps those two files local; metrics and figures are logged either way. `--model.plot_every_n_epochs N` logs the validation confusion-matrix and ROC images every N epochs and on the last one, instead of every epoch. `jobs/base.yaml` sets both (`false`, `10`) for the cross-validation folds, because uploads to the MLflow server are slow. Runs are tagged `dataset`, `image_size` and `fold`, and named `<arch>_<dims>_<network>_<dataset>_f<k>_<timestamp>`.
+After `fit`, every run is scored on the test split using the best checkpoint, and only then uploads its checkpoint and ONNX export to MLflow. `--upload_models false` keeps those two files local; metrics and figures are logged either way. `--model.plot_every_n_epochs N` logs the validation confusion-matrix and ROC images every N epochs and on the last one, instead of every epoch. `--model.test_every_epoch true` instead scores the test split after every validation epoch and logs `test_*` epoch-wise (same step as `val_*`), so train/val/test curves can be compared; the test after `fit` is then skipped, and the CV summary reports each run's test scores from its lowest-`val_loss` epoch. Test scores never steer training: checkpointing and early stopping still monitor `val_loss`. `jobs/base.yaml` sets the upload and plot options (`false`, `10`) for the cross-validation folds, because uploads to the MLflow server are slow. Runs are tagged `dataset`, `image_size`, `fold` (when set) and `seed`, and named `<arch>_<dims>_<network>_<dataset>[_f<k>]_s<seed>_<timestamp>`.
 
 ### 2.3. SNN options
 
@@ -174,27 +174,27 @@ Experiments are declared in `jobs/*.yaml` and expanded into one GitLab job each:
 config: ./config/tasks/classification/train.yaml
 
 experiments:
-  - name: ${model}_${dataset}_224_${network}_f${fold}
+  - name: ${model}_${dataset}_224_${network}_s${seed}
     run_group: ${model}_${pipeline_timestamp}   # one MLflow parent run per model per pipeline
     matrix:                                      # cartesian product
       model: [resnet18]
       dataset: [pneumoniamnist, breastmnist]
       network: [ann]
-      fold: [0, 1, 2, 3, 4]
+      seed: [0, 1, 2]                            # repeated runs on the official splits
     overrides:
       - data.init_args.flag: ${dataset}
-        data.init_args.fold: ${fold}
+        seed_everything: ${seed}
         model.model_config.architecture: ${model}
       - ${include:jobs/composition/networks/${network}.yaml}
 ```
 
-`overrides` is a list of layers deep-merged in order; each layer maps a dotted CLI key to a value, and `${include:...}` pulls a layer from `jobs/composition/`. `${pipeline_timestamp}` is taken once per generated pipeline.
+`overrides` is a list of layers deep-merged in order; each layer maps a dotted CLI key to a value, and `${include:...}` pulls a layer from `jobs/composition/`. `${pipeline_timestamp}` is taken once per generated pipeline. For k-fold cross-validation instead of seeds, use a `fold: [0, 1, 2]` axis with `data.init_args.fold: ${fold}` and `data.init_args.num_folds: 3`.
 
 **Run groups.** Every run with a `run_group` tag nests under one MLflow parent run named after the group; the first job creates it. A final `summarize-cv` stage, which runs even if some jobs failed, calls `summarize_cv.py` on each group. For every (model, dataset) pair, it logs to the parent run:
 
 - `<pair>/<metric>_mean` and `_std` per epoch (step = epoch) for `train_loss_epoch`, `val_loss`, `train_acc` and the val metrics, which MLflow can chart directly;
-- `<pair>/test_<metric>_mean` / `_std` over the folds' test scores, and `<pair>/n_folds`;
-- an image `<pair>_cv_curves`, with mean ± 1 std bands per curve (dashed where early stopping left fewer than all folds);
+- `<pair>/test_<metric>_mean` / `_std` over the runs' (seeds' or folds') test scores, and `<pair>/n_runs`;
+- an image `<pair>_cv_curves`, with mean ± 1 std bands per curve (dashed where early stopping left fewer than all runs);
 - an image `cv_test_summary`, with test mean ± std per pair; and `cv_summary.json` with all the numbers;
 - both figures as vector PDFs under `figures/` (`<pair>_cv_curves.pdf`, `cv_test_summary.pdf`).
 

@@ -59,16 +59,16 @@ def test_jobs_expand_to_one_run_per_model_and_medmnist_dataset():
     by_name = {exp["name"]: exp for exp in experiments}
 
     assert set(by_name) == {
-        f"{model}_{flag}_224_{network}_f{fold}"
+        f"{model}_{flag}_224_{network}_s{seed}"
         for model in matrix["model"] for flag in matrix["dataset"]
-        for network in matrix["network"] for fold in matrix["fold"]
+        for network in matrix["network"] for seed in matrix["seed"]
     }
-    model, flag = matrix["model"][0], matrix["dataset"][0]
-    overrides = by_name[f"{model}_{flag}_224_ann_f0"]["overrides"]
+    model, flag, seed = matrix["model"][0], matrix["dataset"][0], matrix["seed"][0]
+    overrides = by_name[f"{model}_{flag}_224_ann_s{seed}"]["overrides"]
     assert overrides["data.init_args.flag"] == flag
-    # every fold of 0..num_folds-1, kept as ints for the CLI
-    assert sorted(matrix["fold"]) == list(range(overrides["data.init_args.num_folds"]))
-    assert overrides["data.init_args.fold"] == 0
+    # repeats differ by seed on the official splits, not by fold
+    assert overrides["seed_everything"] == seed and isinstance(seed, int)
+    assert not any("fold" in key for key in overrides)
     assert overrides["data.init_args.size"] == 224
     assert overrides["model.model_config.architecture"] == model
     assert overrides["model.model_config.network_type"] == "ann"
@@ -80,17 +80,17 @@ def test_jobs_expand_to_one_run_per_model_and_medmnist_dataset():
     keys = list(overrides)
     assert all(keys.index("data") < keys.index(k) for k in keys if k.startswith("data."))
 
-    script = build_script(by_name[f"{model}_{flag}_224_ann_f0"])[-1]
+    script = build_script(by_name[f"{model}_{flag}_224_ann_s{seed}"])[-1]
     assert script.startswith("python main.py fit --config ./config/tasks/classification/train.yaml")
 
 
 @pytest.mark.integration
-def test_job_command_builds_resnet18_on_medmnist_224(cli, tmp_path):
+def test_job_command_builds_on_medmnist_224(cli, tmp_path):
     """Feed one generated job's flags to the real CLI, on a fake 224 file."""
     import shlex
     import numpy as np
+    import yaml
 
-    # enough samples per class for 5 stratified folds
     images = np.zeros((10, 224, 224), dtype=np.uint8)
     labels = np.repeat([0, 1], 5)[:, None]
     np.savez(tmp_path / "pneumoniamnist_224.npz", **{
@@ -99,8 +99,11 @@ def test_job_command_builds_resnet18_on_medmnist_224(cli, tmp_path):
         for key, value in (("images", images), ("labels", labels))
     })
 
+    with open(os.path.join(ROOT, "jobs/base.yaml")) as f:
+        jobs = yaml.safe_load(f)
+    model, seed = jobs["experiments"][0]["matrix"]["model"][0], jobs["experiments"][0]["matrix"]["seed"][1]
     experiments = load_experiments(os.path.join(ROOT, "jobs/base.yaml"))
-    exp = next(e for e in experiments if e["name"] == "resnet18_pneumoniamnist_224_ann_f1")
+    exp = next(e for e in experiments if e["name"] == f"{model}_pneumoniamnist_224_ann_s{seed}")
     # "python main.py fit --config <config> <overrides...>"
     _, _, _, _, config, *overrides = shlex.split(build_script(exp)[-1])
     # job paths are relative to the repo root; the fixture runs in tmp_path
@@ -111,17 +114,20 @@ def test_job_command_builds_resnet18_on_medmnist_224(cli, tmp_path):
 
     built = cli(config, *overrides)
     model_config = built.model.hparams.model_config
-    assert model_config["architecture"] == "resnet18"
+    assert model_config["architecture"] == model
     assert tuple(model_config["input_shape"]) == (1, 1, 224, 224)
     assert model_config["out_channels"] == 2
     assert built.datamodule.mmap_mode == "r"
-    # CV folds keep models local and thin the val images
+    # repeated runs keep models local and thin the val images
     assert "--upload_models false" in shlex.join([config, *overrides])
     assert built.trainer.checkpoint_callback.upload is False
-    assert built.model.plot_every_n_epochs == 10
+    assert built.model.plot_every_n_epochs == jobs["defaults"]["model.plot_every_n_epochs"]
     assert built.datamodule.data_path == str(tmp_path)
-    assert built.trainer.logger._run_name.startswith("resnet18_2d_ann_pneumoniamnist_f1_")
-    assert built.datamodule.fold == 1
+    # official splits, seeded
+    assert built.datamodule.fold is None
+    assert built.config.seed_everything == seed
+    assert str(built.trainer.logger.tags["seed"]) == str(seed)
+    assert built.trainer.logger._run_name.startswith(f"{model}_2d_ann_pneumoniamnist_s{seed}_")
 
 
 @pytest.mark.unit
@@ -181,3 +187,12 @@ def test_models_upload_by_default(cli):
     built = cli(TASK_CONFIGS[0])
     assert built.trainer.checkpoint_callback.upload is True
     assert built.model.plot_every_n_epochs == 1
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("seed", [0, 1, 7])
+def test_every_seed_is_tagged(cli, seed):
+    """0 and 1 included: they compare equal to False/True."""
+    built = cli(TASK_CONFIGS[0], "--seed_everything", str(seed))
+    assert str(built.trainer.logger.tags["seed"]) == str(seed)
+    assert f"_s{seed}_" in built.trainer.logger._run_name

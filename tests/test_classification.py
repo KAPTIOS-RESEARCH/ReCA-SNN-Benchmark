@@ -47,7 +47,9 @@ def test_fit_and_test_loop(make_config, network_type):
 
     trainer.fit(task, datamodule=datamodule)
     assert torch.isfinite(trainer.callback_metrics["val_loss"])
-    assert "val_f1_class_0" in trainer.callback_metrics
+    assert "val_f1" in trainer.callback_metrics
+    # no per-class metrics, only the macro averages
+    assert not any("_class_" in key for key in trainer.callback_metrics)
 
     results = trainer.test(task, datamodule=datamodule, verbose=False)
     assert 0.0 <= results[0]["test_acc"] <= 1.0

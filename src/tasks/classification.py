@@ -13,15 +13,12 @@ from torchmetrics.classification import (
     MulticlassAccuracy,
     MulticlassAUROC,
     MulticlassAveragePrecision,
-    MulticlassCohenKappa,
     MulticlassConfusionMatrix,
     MulticlassF1Score,
-    MulticlassMatthewsCorrCoef,
     MulticlassPrecision,
     MulticlassRecall,
     MulticlassROC,
 )
-from torchmetrics.wrappers import ClasswiseWrapper
 
 from src.models.config import ModelConfig
 from src.models.builder import build_model
@@ -32,28 +29,12 @@ def _scalar_metrics(num_classes: int) -> MetricCollection:
     """Epoch-level summary metrics. Threshold-free ones (AUROC, AP) take probabilities."""
     return MetricCollection({
         "acc": MulticlassAccuracy(num_classes, average="micro"),
-        "balanced_acc": MulticlassAccuracy(num_classes, average="macro"),
         "precision": MulticlassPrecision(num_classes, average="macro"),
         "recall": MulticlassRecall(num_classes, average="macro"),
         "f1": MulticlassF1Score(num_classes, average="macro"),
         "auroc": MulticlassAUROC(num_classes, average="macro"),
         "average_precision": MulticlassAveragePrecision(num_classes, average="macro"),
-        "mcc": MulticlassMatthewsCorrCoef(num_classes),
-        "cohen_kappa": MulticlassCohenKappa(num_classes),
     })
-
-
-def _classwise_metrics(num_classes: int) -> MetricCollection:
-    """Per-class metrics, logged as e.g. `val_f1_class_3`."""
-    return MetricCollection({
-        name: ClasswiseWrapper(metric(num_classes, average=None), prefix=f"{name}_class_")
-        for name, metric in {
-            "precision": MulticlassPrecision,
-            "recall": MulticlassRecall,
-            "f1": MulticlassF1Score,
-            "auroc": MulticlassAUROC,
-        }.items()
-    }, compute_groups=False)
 
 
 @TASK_REGISTRY.register("classification")
@@ -67,6 +48,12 @@ class ClassificationTask(L.LightningModule):
     (each one an upload to MLflow): they are logged every n-th epoch and on the
     last one (`max_epochs`). Metrics are logged every epoch and test images
     always.
+
+    `test_every_epoch` scores the test split after every validation epoch
+    and logs `test_*` epoch-wise, at the same step as `val_*`, so train, val
+    and test curves can be compared (test images follow the val schedule).
+    The test run after training is then skipped (see main.py). Test scores
+    never steer training: checkpointing and early stopping still monitor val.
     """
 
     def __init__(
@@ -74,9 +61,12 @@ class ClassificationTask(L.LightningModule):
         model_config: ModelConfig,
         criterion: nn.Module = None,
         plot_every_n_epochs: int = 1,
+        test_every_epoch: bool = False,
     ):
         super().__init__()
         self.plot_every_n_epochs = max(1, plot_every_n_epochs)
+        self.test_every_epoch = test_every_epoch
+        self._epoch_test_loader = None
         self.model = build_model(model_config)
         self.example_input_array = torch.randn(model_config.input_shape)
 
@@ -90,8 +80,6 @@ class ClassificationTask(L.LightningModule):
         self.val_metrics = _scalar_metrics(num_classes).clone(prefix="val_")
         self.test_metrics = _scalar_metrics(num_classes).clone(prefix="test_")
 
-        self.val_classwise = _classwise_metrics(num_classes).clone(prefix="val_")
-        self.test_classwise = _classwise_metrics(num_classes).clone(prefix="test_")
 
         self.val_confusion = MulticlassConfusionMatrix(num_classes=num_classes)
         self.test_confusion = MulticlassConfusionMatrix(num_classes=num_classes)
@@ -131,8 +119,46 @@ class ClassificationTask(L.LightningModule):
         self.log("val_loss", loss, prog_bar=True)
         return loss
 
+    def on_fit_start(self):
+        if not self.test_every_epoch:
+            return
+        datamodule = self.trainer.datamodule
+        if datamodule is None:
+            raise ValueError("test_every_epoch needs a datamodule providing test_dataloader()")
+        datamodule.setup("test")
+        self._epoch_test_loader = datamodule.test_dataloader()
+
     def on_validation_epoch_end(self):
-        self._log_epoch_metrics("val", plot=self._plot_this_val_epoch())
+        plot = self._plot_this_val_epoch()
+        self._log_epoch_metrics("val", plot=plot)
+        if self._epoch_test_loader is not None and not self.trainer.sanity_checking:
+            self._test_epoch(plot)
+
+    def _test_epoch(self, plot: bool) -> None:
+        """Score the test split inside the validation epoch (model in eval
+        mode, no gradients) and log it like the val metrics."""
+        strategy = self.trainer.strategy
+        self._notify_callbacks("on_epoch_test_start")
+        loss_sum, count = 0.0, 0
+        with torch.no_grad(), strategy.precision_plugin.forward_context():
+            for batch in self._epoch_test_loader:
+                batch = strategy.batch_to_device(batch, dataloader_idx=0)
+                loss, probs, y = self.step(batch)
+                self._update_metrics("test", probs, y)
+                loss_sum += loss.item() * len(y)
+                count += len(y)
+        self._notify_callbacks("on_epoch_test_end")
+        self.log("test_loss", loss_sum / max(count, 1))
+        self._log_epoch_metrics("test", plot=plot)
+
+    def _notify_callbacks(self, hook: str) -> None:
+        """Lightning has no hooks around a test pass run inside validation:
+        call `hook(trainer, module)` on the callbacks that define it (e.g.
+        CodeCarbon measuring the pass apart from validation)."""
+        for callback in self.trainer.callbacks:
+            method = getattr(callback, hook, None)
+            if callable(method):
+                method(self.trainer, self)
 
     def test_step(self, batch, batch_idx):
         loss, probs, y = self.step(batch)
@@ -155,26 +181,23 @@ class ClassificationTask(L.LightningModule):
 
     def _update_metrics(self, stage: str, probs: torch.Tensor, y: torch.Tensor) -> None:
         getattr(self, f"{stage}_metrics").update(probs, y)
-        getattr(self, f"{stage}_classwise").update(probs, y)
         getattr(self, f"{stage}_confusion").update(probs, y)
         getattr(self, f"{stage}_roc").update(probs, y)
 
     def _log_epoch_metrics(self, stage: str, plot: bool) -> None:
         scalars = getattr(self, f"{stage}_metrics")
-        classwise = getattr(self, f"{stage}_classwise")
         confusion = getattr(self, f"{stage}_confusion")
         roc = getattr(self, f"{stage}_roc")
 
         computed = scalars.compute()
         self.log(f"{stage}_acc", computed.pop(f"{stage}_acc"), prog_bar=True)
         self.log_dict(computed)
-        self.log_dict(classwise.compute())
 
         if plot:
             self.plot_confusion_matrix(confusion.compute(), stage)
             self.plot_roc_curves(*roc.compute(), stage)
 
-        for metric in (scalars, classwise, confusion, roc):
+        for metric in (scalars, confusion, roc):
             metric.reset()
 
     def plot_confusion_matrix(self, cm: torch.Tensor, stage: str) -> None:

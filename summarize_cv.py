@@ -4,22 +4,25 @@
 
 Every run of a `run_group` is nested under one parent run (see
 `main._group_parent_run`). For each (model, dataset) pair among its children
--- one child per fold -- this logs to the parent:
+-- one child per repeat: a cross-validation fold or a training seed -- this
+logs to the parent:
 
 * `<pair>/<metric>_mean` and `<pair>/<metric>_std` per epoch (MLflow step =
   epoch) for the train/val loss and metric curves, so MLflow's own charts can
   plot and compare them;
-* `<pair>/test_<metric>_mean` / `_std` over the folds' test scores, and
-  `<pair>/n_folds`;
+* `<pair>/test_<metric>_mean` / `_std` over the runs' test scores, and
+  `<pair>/n_runs`. A run that scored the test split every epoch
+  (`test_every_epoch`) contributes its scores at its lowest-val_loss epoch;
+  its test curves are added to the curve figure;
 * an image `<pair>_cv_curves`: mean +/- 1 std bands per curve, dashed where
-  fewer than all folds contribute;
+  fewer than all runs contribute;
 * an image `cv_test_summary`: test mean +/- 1 std per pair, one panel per metric;
 * both figures again as PDFs, `figures/<pair>_cv_curves.pdf` and
   `figures/cv_test_summary.pdf`;
 * `cv_summary.json` with every number above.
 
-Folds are aligned on epoch. With early stopping, folds end at different
-epochs: later epochs are averaged over the folds that reached them, and are
+Runs are aligned on epoch. With early stopping, runs end at different
+epochs: later epochs are averaged over the runs that reached them, and are
 drawn dashed.
 """
 import argparse
@@ -42,26 +45,30 @@ from PIL import Image
 log = logging.getLogger("summarize_cv")
 
 #: Panels of the curve figure: (y-axis label, [(metric key, series label)]).
+#: Test series only appear for runs that scored the test split every epoch
+#: (`test_every_epoch`); otherwise test is a single end-of-training value.
 CURVE_PANELS = [
-    ("Loss", [("train_loss_epoch", "train"), ("val_loss", "val")]),
-    ("Accuracy", [("train_acc", "train"), ("val_acc", "val")]),
-    ("Balanced accuracy (val)", [("val_balanced_acc", "val")]),
-    ("F1, macro (val)", [("val_f1", "val")]),
-    ("Precision, macro (val)", [("val_precision", "val")]),
-    ("Recall, macro (val)", [("val_recall", "val")]),
-    ("AUROC, macro (val)", [("val_auroc", "val")]),
-    ("Average precision (val)", [("val_average_precision", "val")]),
-    ("MCC (val)", [("val_mcc", "val")]),
+    ("Loss", [("train_loss_epoch", "train"), ("val_loss", "val"), ("test_loss", "test")]),
+    ("Accuracy", [("train_acc", "train"), ("val_acc", "val"), ("test_acc", "test")]),
+    ("F1, macro", [("val_f1", "val"), ("test_f1", "test")]),
+    ("Precision, macro", [("val_precision", "val"), ("test_precision", "test")]),
+    ("Recall, macro", [("val_recall", "val"), ("test_recall", "test")]),
+    ("AUROC, macro", [("val_auroc", "val"), ("test_auroc", "test")]),
+    ("Average precision", [("val_average_precision", "val"), ("test_average_precision", "test")]),
 ]
+#: Epoch whose test scores a per-epoch run reports: the one the checkpoint
+#: callback would keep (lowest val_loss), not the last.
+SELECTION_METRIC = "val_loss"
 TEST_METRICS = [
-    "acc", "balanced_acc", "precision", "recall", "f1",
-    "auroc", "average_precision", "mcc", "cohen_kappa", "loss",
+    "acc", "precision", "recall", "f1", "auroc", "average_precision", "loss",
 ]
 #: Panels of the test summary figure.
-TEST_PANELS = ["acc", "balanced_acc", "f1", "auroc", "average_precision", "mcc"]
+TEST_PANELS = ["acc", "f1", "auroc", "average_precision", "precision", "recall"]
 
-# Reference palette (dataviz skill): categorical slots 1-2, neutral inks, surface
-SERIES = {"train": "#2a78d6", "val": "#eb6834"}
+# Reference palette (dataviz skill): categorical slots 1-3, neutral inks, surface.
+# Validated train/val/test: CVD and normal-vision separation pass; test (aqua)
+# is under 3:1 contrast, so every multi-series panel carries direct labels.
+SERIES = {"train": "#2a78d6", "val": "#eb6834", "test": "#1baf7a"}
 INK, INK_MUTED, GRID, SURFACE = "#0b0b0b", "#52514e", "#e4e3df", "#fcfcfb"
 
 
@@ -112,7 +119,7 @@ def epoch_curve(client: MlflowClient, run_id: str, key: str, step_to_epoch: dict
 
 
 def aggregate(curves: list[dict]) -> dict:
-    """Mean/std per epoch over the folds that reached that epoch."""
+    """Mean/std per epoch over the runs that reached that epoch."""
     epochs = sorted(set().union(*curves)) if curves else []
     values = [[c[e] for c in curves if e in c] for e in epochs]
     return {
@@ -124,26 +131,52 @@ def aggregate(curves: list[dict]) -> dict:
 
 
 def summarize_pair(client: MlflowClient, runs: list) -> dict:
-    curves = {}
     histories = []
     for run in runs:
         epochs = client.get_metric_history(run.info.run_id, "epoch")
         histories.append({m.step: m.value for m in epochs})
+    # every run's epoch curve per key; a test "curve" needs more than one point
+    run_curves = [
+        {
+            key: curve
+            for _, series in CURVE_PANELS for key, _ in series
+            if len(curve := epoch_curve(client, run.info.run_id, key, history)) > (1 if key.startswith("test_") else 0)
+        }
+        for run, history in zip(runs, histories)
+    ]
+    curves = {}
     for _, series in CURVE_PANELS:
         for key, _ in series:
-            per_fold = [epoch_curve(client, r.info.run_id, key, h) for r, h in zip(runs, histories)]
-            per_fold = [c for c in per_fold if c]
-            if per_fold:
-                curves[key] = aggregate(per_fold)
+            per_run = [c[key] for c in run_curves if key in c]
+            if per_run:
+                curves[key] = aggregate(per_run)
 
     test = {}
     for metric in TEST_METRICS:
-        values = [r.data.metrics[f"test_{metric}"] for r in runs if f"test_{metric}" in r.data.metrics]
+        values = [v for run, c in zip(runs, run_curves) if (v := test_score(run, c, metric)) is not None]
         if values:
             test[metric] = {"mean": float(np.mean(values)), "std": float(np.std(values)), "n": len(values)}
 
-    folds = sorted(r.data.tags.get("fold", "?") for r in runs)
-    return {"n_folds": len(runs), "folds": folds, "curves": curves, "test": test}
+    return {"n_runs": len(runs), "runs": sorted(run_label(r) for r in runs), "curves": curves, "test": test}
+
+
+def test_score(run, curves: dict, metric: str):
+    """A run's test score: from its lowest-val_loss epoch when the test split
+    was scored every epoch, else the single end-of-training value (already
+    computed on the best checkpoint)."""
+    test_curve = curves.get(f"test_{metric}")
+    selection = curves.get(SELECTION_METRIC)
+    if test_curve and selection:
+        best = min(selection, key=selection.get)
+        return test_curve.get(best, test_curve[max(test_curve)])
+    return run.data.metrics.get(f"test_{metric}")
+
+
+def run_label(run) -> str:
+    """What tells a pair's runs apart: `fold <k>`, `seed <s>`, or both."""
+    tags = run.data.tags
+    parts = [f"{key} {tags[key]}" for key in ("fold", "seed") if key in tags]
+    return ", ".join(parts) or run.info.run_name
 
 
 # ---------------------------------------------------------------------- figures
@@ -193,7 +226,7 @@ def curves_figure(pair: str, summary: dict):
     cols = 3
     rows = int(np.ceil(len(panels) / cols))
     fig, axes = plt.subplots(rows, cols, figsize=(4.2 * cols, 3.0 * rows), squeeze=False, facecolor=SURFACE)
-    k = summary["n_folds"]
+    k = summary["n_runs"]
 
     for ax, (ylabel, series) in zip(axes.flat, panels):
         _style(ax)
@@ -205,7 +238,7 @@ def curves_figure(pair: str, summary: dict):
             color = SERIES[label]
             ax.fill_between(epochs, mean - std, mean + std, color=color, alpha=0.18, linewidth=0)
             full = n == k
-            # solid where every fold contributes, dashed where early stopping left fewer
+            # solid where every run contributes, dashed where early stopping left fewer
             ax.plot(epochs, np.where(full, mean, np.nan), color=color, linewidth=2)
             if not full.all():
                 start = max(int(np.argmin(full)) - 1, 0)
@@ -298,9 +331,9 @@ def summarize_group(client: MlflowClient, group: str) -> dict | None:
     for pair, pair_runs in sorted(by_pair.items()):
         summary = summarize_pair(client, pair_runs)
         summaries[pair] = summary
-        log.info("%s: %d folds", pair, summary["n_folds"])
+        log.info("%s: %d runs", pair, summary["n_runs"])
 
-        metrics = [Metric(f"{pair}/n_folds", summary["n_folds"], now, 0)]
+        metrics = [Metric(f"{pair}/n_runs", summary["n_runs"], now, 0)]
         for key, c in summary["curves"].items():
             for epoch, mean, std in zip(c["epoch"], c["mean"], c["std"]):
                 metrics.append(Metric(f"{pair}/{key}_mean", mean, now, epoch))
