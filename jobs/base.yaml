@@ -8,7 +8,7 @@ defaults:
   data.data_path: /datasets/medmnist
   model.model_config.model_params: {}
   upload_models: false
-  model.plot_every_n_epochs: 10
+  model.plot_every_n_epochs: 11
   model.test_every_epoch: true
 
 experiments:
