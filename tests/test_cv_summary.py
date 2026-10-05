@@ -200,7 +200,8 @@ def test_test_every_epoch_logs_curves_and_skips_final_test(folds):
     pair = "simple_cnn_breastmnist"
     summary = cv.summarize_group(client, GROUP)[pair]
     assert summary["curves"]["test_acc"]["epoch"] == [0, 1, 2]
-    assert summary["curves"]["test_loss"]["n"] == [2, 2, 1]
+    assert summary["curves"]["test_auroc"]["n"] == [2, 2, 1]
+    assert "test_loss" not in summary["curves"]
 
     # reported test score: each run's value at its lowest-val_loss epoch
     expected = []

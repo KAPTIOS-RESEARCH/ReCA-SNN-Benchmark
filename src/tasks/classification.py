@@ -139,16 +139,12 @@ class ClassificationTask(L.LightningModule):
         mode, no gradients) and log it like the val metrics."""
         strategy = self.trainer.strategy
         self._notify_callbacks("on_epoch_test_start")
-        loss_sum, count = 0.0, 0
         with torch.no_grad(), strategy.precision_plugin.forward_context():
             for batch in self._epoch_test_loader:
                 batch = strategy.batch_to_device(batch, dataloader_idx=0)
-                loss, probs, y = self.step(batch)
+                _, probs, y = self.step(batch)
                 self._update_metrics("test", probs, y)
-                loss_sum += loss.item() * len(y)
-                count += len(y)
         self._notify_callbacks("on_epoch_test_end")
-        self.log("test_loss", loss_sum / max(count, 1))
         self._log_epoch_metrics("test", plot=plot)
 
     def _notify_callbacks(self, hook: str) -> None:
@@ -161,10 +157,8 @@ class ClassificationTask(L.LightningModule):
                 method(self.trainer, self)
 
     def test_step(self, batch, batch_idx):
-        loss, probs, y = self.step(batch)
+        _, probs, y = self.step(batch)
         self._update_metrics("test", probs, y)
-        self.log("test_loss", loss, prog_bar=True)
-        return loss
 
     def on_test_epoch_end(self):
         self._log_epoch_metrics("test", plot=True)

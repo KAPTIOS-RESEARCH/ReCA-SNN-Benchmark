@@ -1,30 +1,3 @@
-"""Cross-validation summary of a pipeline's runs, logged into their MLflow parent run.
-
-    python summarize_cv.py --run-group resnet18_20261002_141500 [--run-group ...]
-
-Every run of a `run_group` is nested under one parent run (see
-`main._group_parent_run`). For each (model, dataset) pair among its children
--- one child per repeat: a cross-validation fold or a training seed -- this
-logs to the parent:
-
-* `<pair>/<metric>_mean` and `<pair>/<metric>_std` per epoch (MLflow step =
-  epoch) for the train/val loss and metric curves, so MLflow's own charts can
-  plot and compare them;
-* `<pair>/test_<metric>_mean` / `_std` over the runs' test scores, and
-  `<pair>/n_runs`. A run that scored the test split every epoch
-  (`test_every_epoch`) contributes its scores at its lowest-val_loss epoch;
-  its test curves are added to the curve figure;
-* an image `<pair>_cv_curves`: mean +/- 1 std bands per curve, dashed where
-  fewer than all runs contribute;
-* an image `cv_test_summary`: test mean +/- 1 std per pair, one panel per metric;
-* both figures again as PDFs, `figures/<pair>_cv_curves.pdf` and
-  `figures/cv_test_summary.pdf`;
-* `cv_summary.json` with every number above.
-
-Runs are aligned on epoch. With early stopping, runs end at different
-epochs: later epochs are averaged over the runs that reached them, and are
-drawn dashed.
-"""
 import argparse
 import io
 import json
@@ -44,11 +17,8 @@ from PIL import Image
 
 log = logging.getLogger("summarize_cv")
 
-#: Panels of the curve figure: (y-axis label, [(metric key, series label)]).
-#: Test series only appear for runs that scored the test split every epoch
-#: (`test_every_epoch`); otherwise test is a single end-of-training value.
 CURVE_PANELS = [
-    ("Loss", [("train_loss_epoch", "train"), ("val_loss", "val"), ("test_loss", "test")]),
+    ("Loss", [("train_loss_epoch", "train"), ("val_loss", "val")]),
     ("Accuracy", [("train_acc", "train"), ("val_acc", "val"), ("test_acc", "test")]),
     ("F1, macro", [("val_f1", "val"), ("test_f1", "test")]),
     ("Precision, macro", [("val_precision", "val"), ("test_precision", "test")]),
@@ -56,21 +26,14 @@ CURVE_PANELS = [
     ("AUROC, macro", [("val_auroc", "val"), ("test_auroc", "test")]),
     ("Average precision", [("val_average_precision", "val"), ("test_average_precision", "test")]),
 ]
-#: Epoch whose test scores a per-epoch run reports: the one the checkpoint
-#: callback would keep (lowest val_loss), not the last.
 SELECTION_METRIC = "val_loss"
 TEST_METRICS = [
-    "acc", "precision", "recall", "f1", "auroc", "average_precision", "loss",
+    "acc", "precision", "recall", "f1", "auroc", "average_precision",
 ]
-#: Panels of the test summary figure.
 TEST_PANELS = ["acc", "f1", "auroc", "average_precision", "precision", "recall"]
 
-# Reference palette (dataviz skill): categorical slots 1-3, neutral inks, surface.
-# Validated train/val/test: CVD and normal-vision separation pass; test (aqua)
-# is under 3:1 contrast, so every multi-series panel carries direct labels.
 SERIES = {"train": "#2a78d6", "val": "#eb6834", "test": "#1baf7a"}
 INK, INK_MUTED, GRID, SURFACE = "#0b0b0b", "#52514e", "#e4e3df", "#fcfcfb"
-
 
 # --------------------------------------------------------------------------- data
 

@@ -16,9 +16,9 @@
     refresh_rate: 10
 
 # LR MONITOR
-- class_path: lightning.pytorch.callbacks.LearningRateMonitor
-  init_args:
-    logging_interval: epoch
+# - class_path: lightning.pytorch.callbacks.LearningRateMonitor
+#   init_args:
+#     logging_interval: epoch
 
 # ONNX EXPORT
 - class_path: src.callbacks.export.ONNXExportCallback
