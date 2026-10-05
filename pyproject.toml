@@ -27,6 +27,7 @@ dependencies = [
     "torchinfo>=1.8.0",
     "torchmetrics>=1.9.0",
     "torchvision>=0.26.0",
+    "snntorch==1.0.0"
 ]
 
 [project.optional-dependencies]

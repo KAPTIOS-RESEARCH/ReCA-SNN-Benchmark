@@ -8,20 +8,20 @@ defaults:
   data.data_path: /datasets/medmnist
   model.model_config.model_params: {}
   upload_models: false
-  model.plot_every_n_epochs: 50
+  model.plot_every_n_epochs: 10
   model.test_every_epoch: true
 
 experiments:
   - name: ${model}_${dataset}_224_${network}_s${seed}
     run_group: ${model}_${pipeline_timestamp}
     matrix:
-      model: [efficientnet]
+      model: [via-rcsnn]
       dataset:
         - pneumoniamnist
         - breastmnist
         - bloodmnist
         - organamnist
-      network: [ann]
+      network: [snn]
       seed: [0, 1, 2]
     overrides:
       - data.init_args.flag: ${dataset}
