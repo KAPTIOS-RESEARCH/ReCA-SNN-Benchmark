@@ -1,4 +1,5 @@
 import io
+import time
 
 import lightning as L
 import torch
@@ -67,6 +68,9 @@ class ClassificationTask(L.LightningModule):
         self.plot_every_n_epochs = max(1, plot_every_n_epochs)
         self.test_every_epoch = test_every_epoch
         self._epoch_test_loader = None
+        self._train_epoch_seconds = 0.0
+        self._train_batch_started_at = None
+        self._test_epoch_started_at = None
         self.model = build_model(model_config)
         self.example_input_array = torch.randn(model_config.input_shape)
 
@@ -113,6 +117,26 @@ class ClassificationTask(L.LightningModule):
         self.log("train_acc", self.train_acc, on_step=False, on_epoch=True)
         return loss
 
+    def on_train_epoch_start(self):
+        self._train_epoch_seconds = 0.0
+
+    def on_train_batch_start(self, batch, batch_idx):
+        self._train_batch_started_at = time.perf_counter()
+
+    def on_train_batch_end(self, outputs, batch, batch_idx):
+        if self._train_batch_started_at is None:
+            raise RuntimeError("Training batch timer was not started")
+        self._train_epoch_seconds += time.perf_counter() - self._train_batch_started_at
+        self._train_batch_started_at = None
+
+    def on_train_epoch_end(self):
+        self.log(
+            "train_epoch_time_seconds",
+            self._train_epoch_seconds,
+            on_step=False,
+            on_epoch=True,
+        )
+
     def validation_step(self, batch, batch_idx):
         loss, probs, y = self.step(batch)
         self._update_metrics("val", probs, y)
@@ -139,11 +163,18 @@ class ClassificationTask(L.LightningModule):
         mode, no gradients) and log it like the val metrics."""
         strategy = self.trainer.strategy
         self._notify_callbacks("on_epoch_test_start")
+        test_started_at = time.perf_counter()
         with torch.no_grad(), strategy.precision_plugin.forward_context():
             for batch in self._epoch_test_loader:
                 batch = strategy.batch_to_device(batch, dataloader_idx=0)
                 _, probs, y = self.step(batch)
                 self._update_metrics("test", probs, y)
+        self.log(
+            "test_inference_time_seconds",
+            time.perf_counter() - test_started_at,
+            on_step=False,
+            on_epoch=True,
+        )
         self._notify_callbacks("on_epoch_test_end")
         self._log_epoch_metrics("test", plot=plot)
 
@@ -160,7 +191,19 @@ class ClassificationTask(L.LightningModule):
         _, probs, y = self.step(batch)
         self._update_metrics("test", probs, y)
 
+    def on_test_epoch_start(self):
+        self._test_epoch_started_at = time.perf_counter()
+
     def on_test_epoch_end(self):
+        if self._test_epoch_started_at is None:
+            raise RuntimeError("Test inference timer was not started")
+        self.log(
+            "test_inference_time_seconds",
+            time.perf_counter() - self._test_epoch_started_at,
+            on_step=False,
+            on_epoch=True,
+        )
+        self._test_epoch_started_at = None
         self._log_epoch_metrics("test", plot=True)
 
     def predict_step(self, batch, batch_idx):

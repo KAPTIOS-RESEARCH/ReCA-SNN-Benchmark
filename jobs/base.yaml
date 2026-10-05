@@ -15,14 +15,14 @@ experiments:
   - name: ${model}_${dataset}_224_${network}_s${seed}
     run_group: ${model}_${pipeline_timestamp}
     matrix:
-      model: [via-rcsnn]
+      model: [resnet18] #via-rcsnn
       dataset:
         - pneumoniamnist
         - breastmnist
         - bloodmnist
         - organamnist
-      network: [snn]
-      seed: [0, 1, 2]
+      network: [ann] #snn
+      seed: [0] #, 1, 2
     overrides:
       - data.init_args.flag: ${dataset}
         seed_everything: ${seed}
