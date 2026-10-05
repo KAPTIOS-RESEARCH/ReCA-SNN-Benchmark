@@ -13,7 +13,7 @@ experiments:
   - name: ${model}_${dataset}_224_${network}_f${fold}
     run_group: ${model}_${pipeline_timestamp}
     matrix:
-      model: [resnet18]
+      model: [efficientnet]
       dataset:
         - pneumoniamnist
         - breastmnist
