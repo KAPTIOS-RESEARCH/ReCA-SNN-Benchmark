@@ -1,14 +1,14 @@
 config: ./config/tasks/classification/train.yaml
 
 defaults:
-  trainer.max_epochs: 10 #300
+  trainer.max_epochs: 300 #300
   data: ./config/tasks/classification/medmnist/dataset.yaml
   data.init_args.size: 224
   data.init_args.mmap_mode: r
   data.data_path: /datasets/medmnist
   model.model_config.model_params: {}
   upload_models: false
-  model.plot_every_n_epochs: 10
+  model.plot_every_n_epochs: 100
   model.test_every_epoch: true
 
 experiments:
