@@ -24,7 +24,7 @@ from src.models.architectures.base import BaseModel
 from src.models.config import DimensionType, ModelConfig
 
 
-class LegacyCrossAttention(nn.Module):
+class CrossAttention(nn.Module):
     def __init__(
         self,
         query_dim: int,
@@ -198,7 +198,7 @@ class ViARCSNN(BaseModel):
         )
 
         attention_output_dim = config.out_channels if cross_last else n_hidden
-        self.crossATT = LegacyCrossAttention(
+        self.crossATT = CrossAttention(
             query_dim=n_hidden_RNN,
             d_model=n_hidden,
             output_dim=attention_output_dim,
