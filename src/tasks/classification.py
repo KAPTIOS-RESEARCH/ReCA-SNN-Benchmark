@@ -257,9 +257,11 @@ class ClassificationTask(L.LightningModule):
     def training_step(self, batch, batch_idx):
         loss, probs, y, avg_activity = self.step(batch)
         self.train_acc(probs, y)
-        self.log("train_loss", loss, prog_bar=True)
-        # Per-epoch averages alongside the per-step loss: epoch curves are what
-        # cross-validation folds are aligned and averaged on
+        # per-batch loss on the progress bar only: MLflow gets epoch-level
+        # metrics, stepped by epoch (see src/loggers/mlflow.py)
+        self.log("train_loss", loss, prog_bar=True, logger=False)
+        # Per-epoch averages: epoch curves are what repeated runs are aligned
+        # and averaged on
         self.log("train_loss_epoch", loss, on_step=False, on_epoch=True)
         self.log("train_acc", self.train_acc, on_step=False, on_epoch=True)
         self._log_avg_activity("train", avg_activity)

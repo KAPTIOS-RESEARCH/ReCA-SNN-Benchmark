@@ -53,7 +53,9 @@ class CodeCarbonCallback(Callback):
         """End the running task and add it to the current epoch's totals."""
         if self._active is None:
             return
-        data = self.tracker.stop_task(self._active)
+        # No task name: CodeCarbon renames a reused one (`validation` ->
+        # `validation_<uuid>`), so stop whatever task is actually running
+        data = self.tracker.stop_task()
         if data is not None:
             totals = self._epoch[self._active]
             totals[0] += data.energy_consumed

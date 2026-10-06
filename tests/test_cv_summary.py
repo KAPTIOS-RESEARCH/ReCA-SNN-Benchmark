@@ -218,3 +218,20 @@ def test_without_test_every_epoch_there_is_no_test_curve(folds):
     summary = cv.summarize_group(folds, GROUP)["simple_cnn_breastmnist"]
     assert not any(key.startswith("test_") for key in summary["curves"])
     assert "acc" in summary["test"]
+
+
+@pytest.mark.integration
+def test_mlflow_steps_are_epochs(folds):
+    """Epoch-level metrics are stepped by epoch, and each step has a single
+    `epoch` value, so plotting against `epoch` in MLflow cannot zigzag."""
+    client = folds
+    for run in cv.child_runs(client, cv.find_parent(client, GROUP)):
+        rid = run.info.run_id
+        epochs = 2 if run.data.tags["fold"] == "0" else 3
+        for key in ("train_loss_epoch", "train_acc", "val_loss", "val_acc", "training_energy"):
+            assert sorted(m.step for m in client.get_metric_history(rid, key)) == list(range(epochs)), key
+        epoch_at = {}
+        for m in client.get_metric_history(rid, "epoch"):
+            assert epoch_at.setdefault(m.step, m.value) == m.value
+            assert m.step == m.value or m.step == epochs  # the final test logs after the last epoch
+        assert "train_loss" not in run.data.metrics  # per-batch loss stays on the progress bar

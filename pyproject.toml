@@ -40,16 +40,23 @@ cuda = [
 spikingjelly = { git = "https://github.com/fangwei123456/spikingjelly.git", rev = "2797c5575515b59d7f09a3d5b732d6d25e148d13" }
 torch = [
   { index = "pytorch-cpu", marker = "sys_platform != 'linux'" },
-  { index = "pytorch-cu126", marker = "sys_platform == 'linux'" },
+  { index = "pytorch-cu126", marker = "sys_platform == 'linux'", group = "cu126" },
+  { index = "pytorch-cu132", marker = "sys_platform == 'linux'", group = "blackwell" },
 ]
 torchvision = [
   { index = "pytorch-cpu", marker = "sys_platform != 'linux'" },
-  { index = "pytorch-cu126", marker = "sys_platform == 'linux'" },
+  { index = "pytorch-cu126", marker = "sys_platform == 'linux'", group = "cu126" },
+  { index = "pytorch-cu132", marker = "sys_platform == 'linux'", group = "blackwell" },
 ]
 
 [[tool.uv.index]]
 name = "pytorch-cu126"
 url = "https://download.pytorch.org/whl/cu126"
+explicit = true
+
+[[tool.uv.index]]
+name = "pytorch-cu132"
+url = "https://download.pytorch.org/whl/cu132"
 explicit = true
 
 [[tool.uv.index]]
@@ -61,4 +68,21 @@ explicit = true
 dev = [
     "ipykernel>=7.3.0",
     "pytest>=9.0.3",
+]
+# PyTorch CUDA build, one of (mutually exclusive):
+# - cu126 (default): CUDA 12.6, GPUs up to sm_90 (Hopper)
+# - blackwell: CUDA 13.2, for RTX 50xx / sm_120. `uv sync --group blackwell --no-group cu126`
+cu126 = [
+    "torch>=2.11.0",
+    "torchvision>=0.26.0",
+]
+blackwell = [
+    "torch>=2.11.0",
+    "torchvision>=0.26.0",
+]
+
+[tool.uv]
+default-groups = ["dev", "cu126"]
+conflicts = [
+    [{ group = "cu126" }, { group = "blackwell" }],
 ]

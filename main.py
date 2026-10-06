@@ -222,6 +222,9 @@ class CustomLightningCLI(LightningCLI):
 
     def before_fit(self):
         setup_logging()
+        # MLflow steps = epochs (EpochMLFlowLogger)
+        if hasattr(self.trainer.logger, "bind_trainer"):
+            self.trainer.logger.bind_trainer(self.trainer)
         if isinstance(self.trainer.logger, MLFlowLogger):
             if self.trainer.logger.tags:
                 self.trainer.logger.tags = {

@@ -42,6 +42,8 @@ cd via-rsnn-benchmark
 uv venv
 source .venv/bin/activate
 uv sync              # uv sync --extra cuda  -> cupy backend for SNNs on GPU
+# Blackwell GPUs (RTX 50xx, sm_120) need PyTorch's CUDA 13.2 build instead of the default CUDA 12.6 one:
+#   uv sync --extra cuda --group blackwell --no-group cu126
 ```
 
 ## 2. Tracking
@@ -58,6 +60,8 @@ MLFLOW_TRACKING_PASSWORD="password"
 ```
 
 For a quick local run without a server, `MLFLOW_TRACKING_URI="sqlite:///mlflow.db"` works too.
+
+Runs log through `src.loggers.EpochMLFlowLogger`: every metric's MLflow step is the epoch (not Lightning's optimizer step), so MLflow charts show epochs on the x-axis. Only epoch-level metrics are logged; the per-batch `train_loss` stays on the progress bar, and MLflow gets `train_loss_epoch`. A test run after training lands one step past the last epoch.
 
 Each run is named `<architecture>_<dimensions>_<network_type>_<timestamp>` and tagged with the same fields. It logs the merged config (`configs/config.yaml`), the best checkpoint and the ONNX export (`checkpoints/`), per-epoch validation confusion matrices, and CodeCarbon energy (kWh) and emissions (kg CO2eq) per epoch for each phase: `training_*`, `validation_*` and `testing_*` (every epoch with `test_every_epoch`, otherwise once for the final test).
 

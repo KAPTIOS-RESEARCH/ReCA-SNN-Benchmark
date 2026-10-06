@@ -35,7 +35,8 @@ prepare_cache:
     paths:
       - .venv
   script:
-    - uv sync --frozen --all-groups
+    # default groups: dev + cu126 (--all-groups would pull the conflicting blackwell build too)
+    - uv sync --frozen
   rules:
     - if: $CI_COMMIT_BRANCH
       changes:
