@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 from typing import Sequence
 from src.models.architectures.base import BaseModel, init_weights
 from src.models.layers import BLOCK_REGISTRY, POOL_REGISTRY
@@ -5,11 +7,10 @@ from src.models.layers.utils import LayerProvider
 from src.models.config import ModelConfig
 from src.models.architectures import BACKBONE_REGISTRY
 
-from __future__ import annotations
-
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
+from spikingjelly.activation_based import functional
 import snntorch as snn
 from snntorch import utils
 
@@ -70,7 +71,7 @@ class CrossAttention(nn.Module):
 
         return x.squeeze(1)
 
-@BACKBONE_REGISTRY.register("via-rcsnn")
+@BACKBONE_REGISTRY.register("via_rcsnn")
 class ViARCSNN(BaseModel):
     """
     Vision-Attention Convolutional Recurrent Spiking Neural Network.
@@ -120,6 +121,8 @@ class ViARCSNN(BaseModel):
         Coefficient applied to activity regularization.
     """
 
+    manages_spiking_dynamics = True
+
     def __init__(
         self,
         config: ModelConfig,
@@ -130,8 +133,8 @@ class ViARCSNN(BaseModel):
         hidden_dim: int = 1000,
         recurrent_dim: int = 500,
         n_steps: int = 5,
-        beta: float = 0.8,
-        threshold: float = 0.5,
+        beta: float = 0.9,
+        threshold: float = 0.4,
         spike_regularization: float = 1e-3,
         recurrent_all_to_all: bool = False,
     ):
@@ -291,7 +294,7 @@ class ViARCSNN(BaseModel):
         self.output_lif = snn.Leaky(
             beta=beta,
             threshold=threshold,
-            init_hidden=True,
+            init_hidden=False, #True
             output=True,
             learn_threshold=False,
             learn_beta=False,
@@ -371,6 +374,7 @@ class ViARCSNN(BaseModel):
         # Reset SNN state
         # --------------------------------------------------------------
 
+        functional.reset_net(self)
         utils.reset(self)
 
         horn_spk, horn_mem = self.horn_lif.init_rleaky()

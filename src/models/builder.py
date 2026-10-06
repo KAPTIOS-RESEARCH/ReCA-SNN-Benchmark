@@ -5,7 +5,10 @@ from src.models.wrapper import SpikingWrapper
 from src.models.architectures.base import BaseModel
 
 def _wrap_if_spiking(backbone, config: ModelConfig) -> object:
-    if config.network_type == NetworkType.SPIKING:
+    if (
+        config.network_type == NetworkType.SPIKING
+        and not getattr(backbone, "manages_spiking_dynamics", False)
+    ):
         return SpikingWrapper(backbone, config)
     return backbone
 

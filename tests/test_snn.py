@@ -16,6 +16,45 @@ def test_snn_is_wrapped_with_lif_neurons(make_config):
 
 
 @pytest.mark.unit
+def test_native_snn_architecture_is_not_wrapped(make_config):
+    model = build_model(
+        make_config(
+            architecture="via_rcsnn",
+            network_type="snn",
+            model_params={},
+        )
+    )
+
+    assert not isinstance(model, SpikingWrapper)
+    output = model(torch.randn(1, 1, 28, 28))
+    assert isinstance(output, tuple)
+    assert len(output) == 3
+    assert output[0].shape == (1, 10)
+
+
+@pytest.mark.unit
+def test_native_snn_resets_nested_surrogate_states_between_backwards(make_config):
+    model = build_model(
+        make_config(
+            architecture="via_rcsnn",
+            network_type="snn",
+            model_params={},
+        )
+    ).train()
+    optimizer = torch.optim.SGD(model.parameters(), lr=1e-3)
+
+    for _ in range(2):
+        optimizer.zero_grad(set_to_none=True)
+        firing_rate, reg_loss, _ = model(torch.randn(1, 1, 28, 28))
+        loss = torch.nn.functional.cross_entropy(
+            firing_rate,
+            torch.tensor([1]),
+        ) + reg_loss
+        loss.backward()
+        optimizer.step()
+
+
+@pytest.mark.unit
 def test_ann_has_no_spiking_neurons(make_config):
     model = build_model(make_config(network_type="ann"))
 

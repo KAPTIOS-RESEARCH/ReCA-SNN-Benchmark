@@ -1,13 +1,19 @@
 class_path: src.tasks.classification.ClassificationTask
 init_args:
   model_config:
-    architecture: resnet18
+    architecture: via_rcsnn #resnet18
     dimensions: 2d
     conv_type: standard
     norm_type: batch
     pool_type: max_pooling
-    network_type: ann
+    network_type: snn
+  prediction_strategy: auto
   criterion:
     class_path: torch.nn.CrossEntropyLoss
     init_args:
       reduction: mean
+  snn_criterion:
+    class_path: src.tasks.classification.ConfigurableClassificationLoss
+    init_args:
+      loss_type: cross_entropy
+      regularization_weight: 1.0

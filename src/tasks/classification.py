@@ -3,6 +3,7 @@ import time
 
 import lightning as L
 import torch
+import torch.nn.functional as F
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
@@ -21,9 +22,97 @@ from torchmetrics.classification import (
     MulticlassROC,
 )
 
-from src.models.config import ModelConfig
+from src.models.config import ModelConfig, NetworkType
 from src.models.builder import build_model
 from src.tasks import TASK_REGISTRY
+
+
+class ConfigurableClassificationLoss(nn.Module):
+    """Classification loss selectable through the LightningCLI config."""
+
+    def __init__(
+        self,
+        loss_type: str = "cross_entropy",
+        regularization_weight: float = 1.0,
+    ):
+        super().__init__()
+        if loss_type not in {"cross_entropy", "bce", "mse"}:
+            raise ValueError(
+                f"Unsupported loss function: {loss_type}. "
+                "Choose from: cross_entropy, bce, mse"
+            )
+        self.loss_type = loss_type
+        self.regularization_weight = regularization_weight
+
+    def forward(
+        self,
+        predictions: torch.Tensor,
+        targets: torch.Tensor,
+        reg_loss: torch.Tensor | None = None,
+    ) -> torch.Tensor:
+        if predictions.ndim != 2:
+            raise ValueError("Classification predictions must have shape [batch, outputs]")
+
+        targets = targets.reshape(-1)
+        if self.loss_type == "cross_entropy":
+            loss = F.cross_entropy(predictions, targets.long())
+        elif predictions.shape[1] == 1:
+            binary_targets = targets.to(dtype=predictions.dtype).reshape_as(predictions)
+            if self.loss_type == "bce":
+                loss = F.binary_cross_entropy_with_logits(predictions, binary_targets)
+            else:
+                loss = F.mse_loss(predictions, binary_targets)
+        else:
+            class_targets = F.one_hot(
+                targets.long(), num_classes=predictions.shape[1]
+            ).to(dtype=predictions.dtype)
+            if self.loss_type == "bce":
+                loss = F.binary_cross_entropy_with_logits(predictions, class_targets)
+            else:
+                loss = F.mse_loss(predictions, class_targets)
+
+        if reg_loss is not None:
+            loss = loss + self.regularization_weight * reg_loss
+        return loss
+
+
+class ClassVotingStrategy:
+    @staticmethod
+    def compute_votes(
+        spike_count: torch.Tensor,
+        num_classes: int,
+        num_outputs: int,
+    ) -> torch.Tensor:
+        if spike_count.ndim != 2:
+            raise ValueError("Spike counts must have shape [batch, outputs]")
+        if spike_count.shape[1] != num_outputs:
+            raise ValueError(
+                f"num_outputs is {num_outputs}, but spike_count has "
+                f"{spike_count.shape[1]} output neurons"
+            )
+        if num_classes < 2:
+            raise ValueError("Class voting requires at least two classes")
+
+        if num_classes == 2 and num_outputs == 1:
+            predicted_class = (spike_count[:, 0] >= 0.5).long()
+            return F.one_hot(predicted_class, num_classes=2).to(spike_count.dtype)
+        if num_outputs < num_classes:
+            raise ValueError(
+                "Class voting requires at least one output neuron per class, "
+                "except for the one-neuron binary case"
+            )
+
+        votes_per_class = num_outputs // num_classes
+        votes = []
+        for class_idx in range(num_classes):
+            start = class_idx * votes_per_class
+            end = (
+                (class_idx + 1) * votes_per_class
+                if class_idx < num_classes - 1
+                else num_outputs
+            )
+            votes.append(spike_count[:, start:end].sum(dim=1))
+        return torch.stack(votes, dim=1)
 
 
 def _scalar_metrics(num_classes: int) -> MetricCollection:
@@ -61,10 +150,28 @@ class ClassificationTask(L.LightningModule):
         self,
         model_config: ModelConfig,
         criterion: nn.Module = None,
+        snn_criterion: nn.Module = None,
         plot_every_n_epochs: int = 1,
         test_every_epoch: bool = True,
+        prediction_strategy: str = "argmax",
     ):
         super().__init__()
+        if prediction_strategy not in {"auto", "argmax", "voting"}:
+            raise ValueError(
+                "prediction_strategy must be 'auto', 'argmax', or 'voting'"
+            )
+        if prediction_strategy == "auto":
+            prediction_strategy = (
+                "voting"
+                if model_config.network_type == NetworkType.SPIKING
+                else "argmax"
+            )
+        if (
+            prediction_strategy == "voting"
+            and model_config.network_type != NetworkType.SPIKING
+        ):
+            raise ValueError("prediction_strategy='voting' is only valid for SNN models")
+        self.prediction_strategy = prediction_strategy
         self.plot_every_n_epochs = max(1, plot_every_n_epochs)
         self.test_every_epoch = test_every_epoch
         self._epoch_test_loader = None
@@ -75,6 +182,7 @@ class ClassificationTask(L.LightningModule):
         self.example_input_array = torch.randn(model_config.input_shape)
 
         self.criterion = criterion or nn.CrossEntropyLoss()
+        self.snn_criterion = snn_criterion
 
         num_classes = model_config.out_channels
         self.num_classes = num_classes
@@ -92,7 +200,7 @@ class ClassificationTask(L.LightningModule):
         self.val_roc = MulticlassROC(num_classes=num_classes, thresholds=200)
         self.test_roc = MulticlassROC(num_classes=num_classes, thresholds=200)
 
-        self.save_hyperparameters(ignore=["model", "criterion"])
+        self.save_hyperparameters(ignore=["model", "criterion", "snn_criterion"])
 
     def forward(self, x):
         return self.model(x)
@@ -112,11 +220,28 @@ class ClassificationTask(L.LightningModule):
         x, y = batch
         y = y.long()
 
-        firing_rate, reg_loss, avg_activity = self._unpack_model_output(self(x))
-        loss = self.criterion(firing_rate, y)
-        if reg_loss is not None:
-            loss = loss + reg_loss
-        probs = torch.softmax(firing_rate, dim=1)
+        model_output = self(x)
+        firing_rate, reg_loss, avg_activity = self._unpack_model_output(model_output)
+        if isinstance(model_output, tuple) and self.snn_criterion is not None:
+            if isinstance(self.snn_criterion, ConfigurableClassificationLoss):
+                loss = self.snn_criterion(firing_rate, y, reg_loss)
+            else:
+                loss = self.snn_criterion(firing_rate, y)
+                if reg_loss is not None:
+                    loss = loss + reg_loss
+        else:
+            loss = self.criterion(firing_rate, y)
+            if isinstance(model_output, tuple) and reg_loss is not None:
+                loss = loss + reg_loss
+        if self.prediction_strategy == "voting":
+            class_votes = ClassVotingStrategy.compute_votes(
+                firing_rate,
+                num_classes=self.num_classes,
+                num_outputs=firing_rate.shape[1],
+            )
+            probs = torch.softmax(class_votes, dim=1)
+        else:
+            probs = torch.softmax(firing_rate, dim=1)
 
         return loss, probs, y, avg_activity
 
@@ -236,6 +361,12 @@ class ClassificationTask(L.LightningModule):
     def predict_step(self, batch, batch_idx):
         x = batch[0] if isinstance(batch, (tuple, list)) else batch
         firing_rate, _, _ = self._unpack_model_output(self(x))
+        if self.prediction_strategy == "voting":
+            firing_rate = ClassVotingStrategy.compute_votes(
+                firing_rate,
+                num_classes=self.num_classes,
+                num_outputs=firing_rate.shape[1],
+            )
         return torch.argmax(firing_rate, dim=1)
 
     def _plot_this_val_epoch(self) -> bool:

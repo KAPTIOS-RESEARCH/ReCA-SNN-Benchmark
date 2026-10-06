@@ -8,7 +8,7 @@ init_args:
   flag: breastmnist
   size: 224
   data_path: ./data/medmnist
-  batch_size: 32
+  batch_size: 64
   num_workers: 8
   as_rgb: false
   mmap_mode: null   # "r" to read large (128/224) splits from disk instead of RAM
