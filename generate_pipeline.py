@@ -244,7 +244,7 @@ def build_pipeline(experiments: list[dict]) -> dict:
     # Pull behaviour is set at the runner level (pull_policy = "if-not-present"),
     # so the local image is used without ever reaching out to a registry.
     train_base_template = {
-        "image": "via-rsnn-train:latest",
+        "image": "registry.gitlab.com/kaptios/devops/ci-python:313", #"via-rsnn-train:latest",
         "tags": ["gpu", "upjv"], #["kaptios-ai-gpu"],
     }
 
