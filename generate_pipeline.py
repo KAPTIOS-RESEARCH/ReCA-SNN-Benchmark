@@ -209,9 +209,9 @@ def build_script(exp: dict) -> list[str]:
         ])
     
     # Build training command with all arguments.
-    # Deps are baked into the image venv (/opt/venv on PATH), so no uv needed
-    # at runtime; run the checked-out main.py directly from the repo root.
-    training_cmd = "python main.py fit"
+    # Run in the project environment prepared by CI's uv cache. A bare
+    # `python` may resolve to the base image interpreter, which lacks deps.
+    training_cmd = "uv run --frozen python main.py fit"
     training_args = [f"--config {exp['config']}"]
     
     # Add overrides

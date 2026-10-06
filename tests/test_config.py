@@ -50,6 +50,21 @@ def test_snn_override(cli):
 
 
 @pytest.mark.unit
+def test_generated_training_command_uses_uv_project_environment():
+    script = build_script(
+        {
+            "config": "./config/tasks/classification/train.yaml",
+            "overrides": {},
+        }
+    )[-1]
+
+    assert script.startswith(
+        "uv run --frozen python main.py fit --config "
+        "./config/tasks/classification/train.yaml"
+    )
+
+
+@pytest.mark.unit
 def test_jobs_expand_to_one_run_per_model_and_medmnist_dataset():
     import yaml
 
@@ -81,7 +96,10 @@ def test_jobs_expand_to_one_run_per_model_and_medmnist_dataset():
     assert all(keys.index("data") < keys.index(k) for k in keys if k.startswith("data."))
 
     script = build_script(by_name[f"{model}_{flag}_224_ann_s{seed}"])[-1]
-    assert script.startswith("python main.py fit --config ./config/tasks/classification/train.yaml")
+    assert script.startswith(
+        "uv run --frozen python main.py fit --config "
+        "./config/tasks/classification/train.yaml"
+    )
 
 
 @pytest.mark.integration
@@ -104,8 +122,11 @@ def test_job_command_builds_on_medmnist_224(cli, tmp_path):
     model, seed = jobs["experiments"][0]["matrix"]["model"][0], jobs["experiments"][0]["matrix"]["seed"][1]
     experiments = load_experiments(os.path.join(ROOT, "jobs/base.yaml"))
     exp = next(e for e in experiments if e["name"] == f"{model}_pneumoniamnist_224_ann_s{seed}")
-    # "python main.py fit --config <config> <overrides...>"
-    _, _, _, _, config, *overrides = shlex.split(build_script(exp)[-1])
+    # "uv run --frozen python main.py fit --config <config> <overrides...>"
+    command = shlex.split(build_script(exp)[-1])
+    config_index = command.index("--config")
+    config = command[config_index + 1]
+    overrides = command[config_index + 2 :]
     # job paths are relative to the repo root; the fixture runs in tmp_path
     overrides = [os.path.join(ROOT, a) if a.startswith("./config") else a for a in overrides]
     # the job's own data_path (the runner's mount) now points at the fake file
