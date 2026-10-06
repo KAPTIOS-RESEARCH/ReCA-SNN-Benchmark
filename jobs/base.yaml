@@ -22,7 +22,7 @@ experiments:
         - bloodmnist
         - organamnist
       network: [snn] #ann
-      seed: [0] #, 1, 2
+      seed: [0,1, 2] #, 1, 2
     overrides:
       - data.init_args.flag: ${dataset}
         seed_everything: ${seed}
