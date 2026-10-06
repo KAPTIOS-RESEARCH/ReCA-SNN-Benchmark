@@ -245,7 +245,7 @@ def build_pipeline(experiments: list[dict]) -> dict:
     # so the local image is used without ever reaching out to a registry.
     train_base_template = {
         "image": "via-rsnn-train:latest",
-        "tags": ["kaptios-ai-gpu"],
+        "tags": ["gpu", "upjv"], #["kaptios-ai-gpu"],
     }
 
     jobs = {".train_base": train_base_template}

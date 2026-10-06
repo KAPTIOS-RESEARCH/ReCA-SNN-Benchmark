@@ -22,12 +22,12 @@ dependencies = [
     "rich>=14.0.0",
     "scikit-learn>=1.9.1",
     "seaborn>=0.13.2",
+    "snntorch>=1.0.0",
     "spikingjelly>=2.0.0.dev1",
     "torch>=2.11.0",
     "torchinfo>=1.8.0",
     "torchmetrics>=1.9.0",
     "torchvision>=0.26.0",
-    "snntorch==1.0.0"
 ]
 
 [project.optional-dependencies]
@@ -40,21 +40,21 @@ cuda = [
 spikingjelly = { git = "https://github.com/fangwei123456/spikingjelly.git", rev = "2797c5575515b59d7f09a3d5b732d6d25e148d13" }
 torch = [
   { index = "pytorch-cpu", marker = "sys_platform != 'linux'" },
-  { index = "pytorch-cu132", marker = "sys_platform == 'linux'" },
+  { index = "pytorch-cu126", marker = "sys_platform == 'linux'" },
 ]
 torchvision = [
   { index = "pytorch-cpu", marker = "sys_platform != 'linux'" },
-  { index = "pytorch-cu132", marker = "sys_platform == 'linux'" },
+  { index = "pytorch-cu126", marker = "sys_platform == 'linux'" },
 ]
+
+[[tool.uv.index]]
+name = "pytorch-cu126"
+url = "https://download.pytorch.org/whl/cu126"
+explicit = true
 
 [[tool.uv.index]]
 name = "pytorch-cpu"
 url = "https://download.pytorch.org/whl/cpu"
-explicit = true
-
-[[tool.uv.index]]
-name = "pytorch-cu132"
-url = "https://download.pytorch.org/whl/cu132"
 explicit = true
 
 [dependency-groups]

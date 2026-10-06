@@ -97,24 +97,47 @@ class ClassificationTask(L.LightningModule):
     def forward(self, x):
         return self.model(x)
 
+    @staticmethod
+    def _unpack_model_output(model_output):
+        if isinstance(model_output, tuple):
+            if len(model_output) != 3:
+                raise ValueError(
+                    "Classification models returning a tuple must provide "
+                    "(firing_rate, reg_loss, avg_activity)"
+                )
+            return model_output
+        return model_output, None, None
+
     def step(self, batch):
         x, y = batch
         y = y.long()
 
-        logits = self(x)
-        loss = self.criterion(logits, y)
-        probs = torch.softmax(logits, dim=1)
+        firing_rate, reg_loss, avg_activity = self._unpack_model_output(self(x))
+        loss = self.criterion(firing_rate, y)
+        if reg_loss is not None:
+            loss = loss + reg_loss
+        probs = torch.softmax(firing_rate, dim=1)
 
-        return loss, probs, y
+        return loss, probs, y, avg_activity
+
+    def _log_avg_activity(self, stage: str, avg_activity) -> None:
+        if avg_activity is not None:
+            self.log(
+                f"{stage}_avg_activity",
+                avg_activity,
+                on_step=False,
+                on_epoch=True,
+            )
 
     def training_step(self, batch, batch_idx):
-        loss, probs, y = self.step(batch)
+        loss, probs, y, avg_activity = self.step(batch)
         self.train_acc(probs, y)
         self.log("train_loss", loss, prog_bar=True)
         # Per-epoch averages alongside the per-step loss: epoch curves are what
         # cross-validation folds are aligned and averaged on
         self.log("train_loss_epoch", loss, on_step=False, on_epoch=True)
         self.log("train_acc", self.train_acc, on_step=False, on_epoch=True)
+        self._log_avg_activity("train", avg_activity)
         return loss
 
     def on_train_epoch_start(self):
@@ -131,18 +154,18 @@ class ClassificationTask(L.LightningModule):
         self._train_batch_started_at = None
 
     def on_train_epoch_end(self):
-        self.log("epoch", self.current_epoch + 1, on_step=False, on_epoch=True)
-        """self.log(
+        self.log(
             "train_epoch_time_seconds",
             self._train_epoch_seconds,
             on_step=False,
             on_epoch=True,
-        )"""
+        )
 
     def validation_step(self, batch, batch_idx):
-        loss, probs, y = self.step(batch)
+        loss, probs, y, avg_activity = self.step(batch)
         self._update_metrics("val", probs, y)
         self.log("val_loss", loss, prog_bar=True)
+        self._log_avg_activity("val", avg_activity)
         return loss
 
     def on_fit_start(self):
@@ -169,8 +192,9 @@ class ClassificationTask(L.LightningModule):
         with torch.no_grad(), strategy.precision_plugin.forward_context():
             for batch in self._epoch_test_loader:
                 batch = strategy.batch_to_device(batch, dataloader_idx=0)
-                _, probs, y = self.step(batch)
+                _, probs, y, avg_activity = self.step(batch)
                 self._update_metrics("test", probs, y)
+                self._log_avg_activity("test", avg_activity)
         self.log(
             "test_inference_time_seconds",
             time.perf_counter() - test_started_at,
@@ -190,8 +214,9 @@ class ClassificationTask(L.LightningModule):
                 method(self.trainer, self)
 
     def test_step(self, batch, batch_idx):
-        _, probs, y = self.step(batch)
+        _, probs, y, avg_activity = self.step(batch)
         self._update_metrics("test", probs, y)
+        self._log_avg_activity("test", avg_activity)
 
     def on_test_epoch_start(self):
         self._test_epoch_started_at = time.perf_counter()
@@ -210,7 +235,8 @@ class ClassificationTask(L.LightningModule):
 
     def predict_step(self, batch, batch_idx):
         x = batch[0] if isinstance(batch, (tuple, list)) else batch
-        return torch.argmax(self(x), dim=1)
+        firing_rate, _, _ = self._unpack_model_output(self(x))
+        return torch.argmax(firing_rate, dim=1)
 
     def _plot_this_val_epoch(self) -> bool:
         if self.trainer.sanity_checking:
