@@ -3,6 +3,7 @@ import torch
 from spikingjelly.activation_based import neuron
 from src.models.builder import build_model
 from src.models.config import SNNReadout
+from src.models.architectures.via_rcsnn.net import ViARCSNN_new
 from src.models.wrapper import SpikingWrapper
 
 
@@ -37,6 +38,51 @@ def test_native_snn_resets_nested_surrogate_states_between_backwards(make_config
     model = build_model(
         make_config(
             architecture="via_rcsnn",
+            network_type="snn",
+            model_params={},
+        )
+    ).train()
+    optimizer = torch.optim.SGD(model.parameters(), lr=1e-3)
+
+    for _ in range(2):
+        optimizer.zero_grad(set_to_none=True)
+        firing_rate, reg_loss, _ = model(torch.randn(1, 1, 28, 28))
+        loss = torch.nn.functional.cross_entropy(
+            firing_rate,
+            torch.tensor([1]),
+        ) + reg_loss
+        loss.backward()
+        optimizer.step()
+
+
+@pytest.mark.unit
+def test_legacy_via_rcsnn_is_selectable_and_returns_class_scores(make_config):
+    model = build_model(
+        make_config(
+            architecture="via_rcsnn_old",
+            network_type="snn",
+            model_params={},
+        )
+    ).eval()
+
+    assert not isinstance(model, SpikingWrapper)
+    assert not isinstance(model, ViARCSNN_new)
+    assert model.conv_block[0].__class__.__name__ == "Conv2d"
+    assert model.crossATT.__class__.__name__ == "LegacyCrossAttention"
+    assert model.patch_embed.__class__.__name__ == "Conv2d"
+    with torch.no_grad():
+        firing_rate, reg_loss, activity = model(torch.randn(2, 1, 28, 28))
+
+    assert firing_rate.shape == (2, 10)
+    assert reg_loss.ndim == 0
+    assert activity.ndim == 0
+
+
+@pytest.mark.unit
+def test_legacy_via_rcsnn_supports_consecutive_training_backwards(make_config):
+    model = build_model(
+        make_config(
+            architecture="via_rcsnn_old",
             network_type="snn",
             model_params={},
         )

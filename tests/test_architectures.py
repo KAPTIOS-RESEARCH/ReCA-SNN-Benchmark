@@ -4,7 +4,14 @@ from src.models.builder import build_model
 from src.models.architectures import BACKBONE_REGISTRY
 from src.models.layers import NORM_REGISTRY
 
-ARCHITECTURES = list(BACKBONE_REGISTRY._module_dict.keys())
+# Native ViA-CRSNN architectures are tested separately: they only support 2-D
+# images and return (firing_rate, reg_loss, avg_activity), unlike the generic
+# ANN backbones and wrapped SNN backbones covered below.
+ARCHITECTURES = [
+    name
+    for name in BACKBONE_REGISTRY._module_dict
+    if name not in {"via_rcsnn", "via_rcsnn_new", "via_rcsnn_old"}
+]
 NORM_TYPES = list(NORM_REGISTRY._module_dict.keys())
 #: axial_dw keeps the channel width (no out_c), so it cannot open a backbone.
 CONV_TYPES = ["standard", "depthwise_separable"]
