@@ -69,7 +69,7 @@ class MedMNISTDataModule(L.LightningDataModule):
     def __init__(
         self,
         flag: str = "octmnist",
-        size: int = 28,
+        size: int = 224,
         data_path: str = "./data/medmnist",
         batch_size: int = 64,
         num_workers: int = 4,

@@ -2,4 +2,4 @@ from src.models.registry import Registry
 
 BACKBONE_REGISTRY = Registry("backbone")
 
-from . import simple_cnn, resnet, mobilenet, efficientnet, mobilevit, via_rcsnn
+from . import simple_cnn, resnet, mobilenet, efficientnet, mobilevit, via_rcsnn, spikingformer

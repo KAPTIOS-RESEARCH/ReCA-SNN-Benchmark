@@ -197,8 +197,8 @@ class ClassificationTask(L.LightningModule):
         self.test_confusion = MulticlassConfusionMatrix(num_classes=num_classes)
 
         # Binned thresholds keep memory constant regardless of dataset size
-        self.val_roc = MulticlassROC(num_classes=num_classes, thresholds=200)
-        self.test_roc = MulticlassROC(num_classes=num_classes, thresholds=200)
+        self.val_roc = MulticlassROC(num_classes=num_classes, thresholds=None) #200
+        self.test_roc = MulticlassROC(num_classes=num_classes, thresholds=None) #200
 
         self.save_hyperparameters(ignore=["model", "criterion", "snn_criterion"])
 

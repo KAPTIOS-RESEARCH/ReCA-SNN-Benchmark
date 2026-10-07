@@ -3,6 +3,7 @@ from __future__ import annotations
 from typing import Sequence
 from src.models.architectures.base import BaseModel, init_weights
 from src.models.layers import BLOCK_REGISTRY, POOL_REGISTRY
+from src.models.layers.pooling import SafeAdaptiveAvgPool2d
 from src.models.layers.utils import LayerProvider
 from src.models.config import ModelConfig
 from src.models.architectures import BACKBONE_REGISTRY
@@ -153,7 +154,7 @@ class ViARCSNN(BaseModel):
             nn.Conv2d(128, 256, kernel_size=3, padding=1),
             nn.BatchNorm2d(256),
             nn.ReLU(),
-            nn.AdaptiveAvgPool2d((4, 4)),
+            SafeAdaptiveAvgPool2d((4, 4)),
         )
 
         self.layers = nn.Sequential(
