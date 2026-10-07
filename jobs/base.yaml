@@ -17,10 +17,12 @@ experiments:
     matrix:
       model: [spikingformer] #via_rcsnn resnet18 spikingformer
       dataset:
+        - organamnist
+        - bloodmnist
         - pneumoniamnist
         - breastmnist
-        - bloodmnist
-        - organamnist
+        
+        
       network: [snn] #ann
       seed: [0,1, 2] #, 1, 2
     overrides:
