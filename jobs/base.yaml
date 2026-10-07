@@ -15,7 +15,7 @@ experiments:
   - name: ${model}_${dataset}_224_${network}_s${seed}
     run_group: ${model}_${pipeline_timestamp}
     matrix:
-      model: [spikingformer] #via_rcsnn resnet18 spikingformer
+      model: [via_rcsnn] #via_rcsnn resnet18 spikingformer
       dataset:
         - organamnist
         - bloodmnist
