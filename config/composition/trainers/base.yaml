@@ -1,4 +1,4 @@
-max_epochs: 100
+max_epochs: 1 #00
 precision: 32-true
 callbacks: ${include:config/composition/callbacks.yaml}
 logger:
