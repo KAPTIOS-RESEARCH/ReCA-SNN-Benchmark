@@ -56,7 +56,7 @@ class MobileNetV3(BaseModel):
     def __init__(
         self,
         config: ModelConfig,
-        variant: str = "small",
+        variant: str = "large",
         width_mult: float = 1.0,
         dropout: float = 0.2,
         small_input: bool = False,

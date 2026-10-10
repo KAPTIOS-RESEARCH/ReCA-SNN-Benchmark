@@ -24,7 +24,7 @@ experiments:
         - breastmnist
         
         
-      network: [snn] #ann
+      network: [ann] #ann
       seed: [0,1, 2] #, 1, 2
     overrides:
       - data.init_args.flag: ${dataset}
