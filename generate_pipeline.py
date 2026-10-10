@@ -290,7 +290,7 @@ def build_summary_job(groups: list[str]) -> dict:
         "when": "always",
         "timeout": "30m",
         "script": [f"uv run --frozen python summarize_cv.py {args}"],
-    }a
+    }
 
 
 if __name__ == "__main__":
