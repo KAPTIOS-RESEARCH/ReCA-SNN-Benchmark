@@ -1,12 +1,12 @@
 class_path: src.tasks.classification.ClassificationTask
 init_args:
   model_config:
-    architecture: mobilenet #via_rcsnn #spikingformer #via_rcsnn #resnet18
+    architecture: spikingformer #spikingformer #mobilenet #via_rcsnn #spikingformer #via_rcsnn #resnet18
     dimensions: 2d
     conv_type: standard
     norm_type: batch
     pool_type: max_pooling
-    network_type: ann
+    network_type: ann #snn 
   prediction_strategy: argmax # auto
   criterion:
     class_path: torch.nn.CrossEntropyLoss
