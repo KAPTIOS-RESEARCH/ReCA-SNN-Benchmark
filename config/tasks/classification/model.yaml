@@ -1,7 +1,7 @@
 class_path: src.tasks.classification.ClassificationTask
 init_args:
   model_config:
-    architecture: spikingformer #spikingformer #mobilenet #via_rcsnn #spikingformer #via_rcsnn #resnet18
+    architecture: resnet18 #spikingformer #mobilenet #via_rcsnn #spikingformer #via_rcsnn #resnet18
     dimensions: 2d
     conv_type: standard
     norm_type: batch
