@@ -8,7 +8,9 @@ mlflow.db
 private/
 private
 pyproject.toml
+/datasets
 /data
+/datasets/
 .cometml-runs/
 powermetrics_log.txt
 logs/
