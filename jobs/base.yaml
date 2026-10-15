@@ -16,7 +16,7 @@ experiments:
   - name: ${model}_${dataset}_224_${network}_s${seed}
     run_group: ${model}_${pipeline_timestamp}
     matrix:
-      model: [resnet18] #spikingformer mobilenet via_rcsnn resnet18 spikingformer
+      model: [spikingformer] #spikingformer mobilenet via_rcsnn resnet18 spikingformer
       dataset:
         - organamnist
         - bloodmnist
@@ -24,7 +24,7 @@ experiments:
         - breastmnist
         
         
-      network: [ann] #ann
+      network: [snn] #ann
       seed: [0,1, 2] #, 1, 2
     overrides:
       - data.init_args.flag: ${dataset}
