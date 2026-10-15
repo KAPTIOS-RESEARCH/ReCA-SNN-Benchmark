@@ -32,7 +32,6 @@ dependencies = [
 
 [project.optional-dependencies]
 cuda = [
-  "cupy-cuda13x>=14.1.1",
   "onnxruntime-gpu>=1.27.0",
 ]
 

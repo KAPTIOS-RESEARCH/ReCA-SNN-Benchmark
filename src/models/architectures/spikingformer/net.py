@@ -8,6 +8,7 @@ class MultiStepLIFNode(neuron.LIFNode):
 
 from src.models.architectures.base import BaseModel
 from src.models.config import ModelConfig
+from src.models.wrapper import HAS_CUPY
 from src.models.architectures import BACKBONE_REGISTRY
 
 
@@ -377,7 +378,7 @@ class Spikingformer(BaseModel):
     def forward(self, x):
         if not self._backend_set:
             if self._lif_backend == "auto":
-                backend = "cupy" if x.device.type == "cuda" else "torch"
+                backend = "cupy" if x.device.type == "cuda" and HAS_CUPY else "torch"
             else:
                 backend = self._lif_backend
             sj_functional.set_backend(self, backend)
