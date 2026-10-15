@@ -12,4 +12,4 @@ init_args:
   num_workers: 8
   as_rgb: false
   mmap_mode: null   # "r" to read large (128/224) splits from disk instead of RAM
-  download: True #True
+  download: False #True
