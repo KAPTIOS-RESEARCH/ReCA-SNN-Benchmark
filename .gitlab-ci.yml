@@ -36,7 +36,7 @@ prepare_cache:
       - .venv
   script:
     # default groups: dev + cu126 (--all-groups would pull the conflicting blackwell build too)
-    - uv sync --frozen
+    - uv sync --extra cuda --frozen
   rules:
     - if: $CI_COMMIT_BRANCH
       changes:
