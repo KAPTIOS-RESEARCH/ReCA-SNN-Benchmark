@@ -7,7 +7,7 @@ class_path: MedMNISTDataModule
 init_args:
   flag: pneumoniamnist #bloodmnist #organamnist #breastmnist
   size: 224
-  data_path: ./datasets/medmnist
+  data_path: /home/nvidia/datasets #./datasets/medmnist
   batch_size: 64 #36 #64
   num_workers: 8
   as_rgb: false
