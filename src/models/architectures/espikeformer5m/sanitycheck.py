@@ -4,7 +4,7 @@ from dataclasses import dataclass
 import torch
 
 
-from src.models.architectures.Espikeformer5M.net import ESpikeFormer5M
+from src.models.architectures.espikeformer5m.net import ESpikeFormer5M
 
 
 

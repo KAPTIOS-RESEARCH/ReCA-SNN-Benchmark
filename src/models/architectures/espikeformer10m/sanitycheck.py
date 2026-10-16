@@ -1,7 +1,7 @@
 
 import torch
 #from net import ESpikeFormer10M
-from src.models.architectures.Espikeformer10M.net import ESpikeFormer10M
+from src.models.architectures.espikeformer10m.net import ESpikeFormer10M
 import torch
 from dataclasses import dataclass
 

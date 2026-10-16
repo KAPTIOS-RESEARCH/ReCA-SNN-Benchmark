@@ -1,5 +1,5 @@
 from . import net
-from src.models.architectures.Espikeformer10M.net import (
+from src.models.architectures.espikeformer10m.net import (
     MultiSpikeNorm,
     SpikingConvBlock,
     SpikingTransformerBlock,

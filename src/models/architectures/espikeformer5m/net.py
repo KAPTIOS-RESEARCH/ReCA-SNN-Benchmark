@@ -9,7 +9,7 @@ from src.models.config import ModelConfig
 from src.models.architectures import BACKBONE_REGISTRY
 
 # Reuse the same SFA-based building blocks as E-SpikeFormer 10M.
-from src.models.architectures.Espikeformer10M import (
+from src.models.architectures.espikeformer10m import (
     MultiSpikeNorm,
     SpikingConvBlock,
     SpikingTransformerBlock,
