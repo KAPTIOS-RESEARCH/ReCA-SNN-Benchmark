@@ -11,6 +11,8 @@ pyproject.toml
 /datasets
 /data
 /datasets/
+src/models/architectures/Ge2mST
+
 .cometml-runs/
 powermetrics_log.txt
 logs/
