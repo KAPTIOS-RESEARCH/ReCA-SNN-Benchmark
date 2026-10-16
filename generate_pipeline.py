@@ -228,7 +228,7 @@ def build_job(exp: dict, prev_job: str | None) -> dict:
     job = {
         "extends": ".train_base",
         "stage": "train",
-        "timeout": "3j",
+        "timeout": "72h",
         "resource_group": "training_lock",
         "script": build_script(exp),
         "allow_failure": True,
