@@ -4,7 +4,7 @@ from dataclasses import dataclass
 import torch
 
 
-from src.models.architectures.espikeformer5m.net import ESpikeFormer5M
+from src.models.architectures.espikeformer5m.net import espikeformer5M
 
 
 
@@ -23,7 +23,7 @@ def main():
         "cuda" if torch.cuda.is_available() else "cpu"
     )
 
-    model = ESpikeFormer5M(
+    model = espikeformer5M(
         config=config,
         image_size=224,
         timesteps=4,

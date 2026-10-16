@@ -16,7 +16,7 @@ experiments:
   - name: ${model}_${dataset}_224_${network}_s${seed}
     run_group: ${model}_${pipeline_timestamp}
     matrix:
-      model: [Espikeformer5M] # Espikeformer10M spikingformer mobilenet via_rcsnn resnet18 spikingformer
+      model: [espikeformer5m]
       dataset:
         - organamnist
         - bloodmnist

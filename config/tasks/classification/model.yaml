@@ -1,7 +1,7 @@
 class_path: src.tasks.classification.ClassificationTask
 init_args:
   model_config:
-    architecture: Espikeformer5M #spikingformer #resnet18 #spikingformer #mobilenet #via_rcsnn #spikingformer #via_rcsnn #resnet18
+    architecture: espikeformer5m
     dimensions: 2d
     conv_type: standard
     norm_type: batch
@@ -17,4 +17,3 @@ init_args:
     init_args:
       loss_type: cross_entropy
       regularization_weight: 0.001 #1.0
-
