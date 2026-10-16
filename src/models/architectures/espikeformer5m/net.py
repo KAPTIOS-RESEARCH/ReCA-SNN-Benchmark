@@ -19,8 +19,7 @@ from src.models.architectures.espikeformer10m import (
 
 @BACKBONE_REGISTRY.register("e_spikeformer5m")
 @BACKBONE_REGISTRY.register("e_spikeformer_5m")
-@BACKBONE_REGISTRY.register("sdtv3_5m")
-class ESpikeFormer5M(BaseModel):
+class espikeformer5M(BaseModel):
     """
     E-SpikeFormer 5M / SDT-V3 Small.
 
