@@ -1,7 +1,7 @@
 class_path: src.tasks.classification.ClassificationTask
 init_args:
   model_config:
-    architecture: e_spikeformer5m
+    architecture: via_rcsnn_pos #e_spikeformer5m
     dimensions: 2d
     conv_type: standard
     norm_type: batch
