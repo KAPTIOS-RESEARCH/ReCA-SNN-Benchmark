@@ -215,7 +215,8 @@ class ViARCSNN_pos(BaseModel):
             nn.Conv2d(128, 256, kernel_size=3, padding=1),
             nn.BatchNorm2d(256),
             nn.ReLU(),
-            SafeAdaptiveAvgPool2d((4, 4)),
+            nn.AdaptiveMaxPool2d((4, 4))
+            #SafeAdaptiveAvgPool2d((4, 4)),
         )
 
         self.layers = nn.Sequential(
@@ -290,7 +291,7 @@ class ViARCSNN_pos(BaseModel):
 
         x = self.patch_embed(x)
         x = self.conv_block(x) #.flatten(1)
-        x = x + self.pos_embed
+        x = x #+ self.pos_embed
         x = x.flatten(1)
 
         temporal_input = x.unsqueeze(0).expand(self.n_steps, -1, -1)
