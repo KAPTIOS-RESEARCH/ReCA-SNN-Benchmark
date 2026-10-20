@@ -317,7 +317,8 @@ def summarize_group(client: MlflowClient, group: str) -> dict | None:
 
 
 def main(argv=None) -> None:
-    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    parser = argparse.ArgumentParser(description="Summarize results from MLflow.")#cross-validation 
+    #parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--run-group", action="append", required=True, help="repeatable")
     parser.add_argument("--tracking-uri", default=None, help="defaults to $MLFLOW_TRACKING_URI")
     args = parser.parse_args(argv)
