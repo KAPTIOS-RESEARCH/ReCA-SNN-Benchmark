@@ -215,12 +215,12 @@ class ViARCSNN_pos(BaseModel):
             nn.Conv2d(96, 192, kernel_size=3, padding=1),#128. 256
             nn.BatchNorm2d(192), #256
             nn.ReLU(),
-            nn.AdaptiveMaxPool2d((4, 4))
+            nn.AdaptiveMaxPool2d((2, 2)) #4, 4
             #SafeAdaptiveAvgPool2d((4, 4)),
         )
 
         self.layers = nn.Sequential(
-            nn.Linear(192 * 4 * 4, 1000),#256
+            nn.Linear(192 * 2 * 2, 1000),#256 * 4 *4 
             snn.Leaky(
                 beta=beta,
                 threshold=threshold,
