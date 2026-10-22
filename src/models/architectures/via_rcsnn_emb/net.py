@@ -124,7 +124,7 @@ class ViARCSNN_pos(BaseModel):
         config: ModelConfig,
         image_size: int | None = None,
         patch_size: int = 16,
-        patch_overlap: float = 0.7, # 0.7,
+        patch_overlap: float = 0.7, # 0.5
         embed_dim: int = 64,
         n_hidden: int = 1000,
         n_hidden_RNN: int = 500,
