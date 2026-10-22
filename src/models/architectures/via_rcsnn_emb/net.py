@@ -124,7 +124,7 @@ class ViARCSNN_pos(BaseModel):
         config: ModelConfig,
         image_size: int | None = None,
         patch_size: int = 16,
-        patch_overlap: float = 0.5, # 0.7,
+        patch_overlap: float = 0.7, # 0.7,
         embed_dim: int = 64,
         n_hidden: int = 1000,
         n_hidden_RNN: int = 500,
@@ -200,27 +200,27 @@ class ViARCSNN_pos(BaseModel):
         """self.pos_embed = nn.Parameter(
             torch.zeros(1, self.num_patches, embed_dim)
         )"""
-        self.pos_embed = nn.Parameter(
-            torch.zeros(1, 256, 4, 4)
-        )
+        """self.pos_embed = nn.Parameter(
+            torch.zeros(1, 256, 4, 4) #256
+        )"""
         nn.init.trunc_normal_(self.pos_embed, std=0.02)
 
         self.conv_block = nn.Sequential(
-            nn.Conv2d(embed_dim, 128, kernel_size=3, padding=1),
-            nn.BatchNorm2d(128),
+            nn.Conv2d(embed_dim, 96, kernel_size=3, padding=1), #128
+            nn.BatchNorm2d(96),#128
             nn.ReLU(),
 
             nn.MaxPool2d(kernel_size=2, stride=2),
 
-            nn.Conv2d(128, 256, kernel_size=3, padding=1),
-            nn.BatchNorm2d(256),
+            nn.Conv2d(96, 192, kernel_size=3, padding=1),#128. 256
+            nn.BatchNorm2d(192), #256
             nn.ReLU(),
             nn.AdaptiveMaxPool2d((4, 4))
             #SafeAdaptiveAvgPool2d((4, 4)),
         )
 
         self.layers = nn.Sequential(
-            nn.Linear(256 * 4 * 4, 1000),
+            nn.Linear(192 * 4 * 4, 1000),#256
             snn.Leaky(
                 beta=beta,
                 threshold=threshold,
