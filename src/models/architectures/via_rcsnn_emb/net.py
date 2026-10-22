@@ -296,13 +296,15 @@ class ViARCSNN_pos(BaseModel):
 
         #temporal_input = x.unsqueeze(0).expand(self.n_steps, -1, -1)
 
-        utils.reset(self)
+        
         output_spikes = []
         mean_spikes = x.new_zeros(())
         reg_loss = x.new_zeros(())
         previous_activity = None
 
-        shared_current=self.layers[0](self.layers[0](x))
+        shared_current=self.layers[0](x)
+
+        utils.reset(self)
 
         for step in range(self.n_steps):
             #x_t = temporal_input[step]
