@@ -124,7 +124,7 @@ class ViARCSNN_pos(BaseModel):
         config: ModelConfig,
         image_size: int | None = None,
         patch_size: int = 16,
-        patch_overlap: float = 0.7,
+        patch_overlap: float = 0.5, # 0.7,
         embed_dim: int = 64,
         n_hidden: int = 1000,
         n_hidden_RNN: int = 500,
@@ -334,7 +334,7 @@ class ViARCSNN_pos(BaseModel):
                 key=core_third,
                 value=core_third,
             ).squeeze(1)
-            
+
             output_spike, _ = self.Leaky_out(attended)
             mean_spikes = mean_spikes + output_spike.mean()
             output_spikes.append(output_spike)
