@@ -310,7 +310,6 @@ class ViARCSNN_pos(BaseModel):
             #x_t = temporal_input[step]
             #mean_spikes = mean_spikes + x_t.mean()
             #shared_features =self.layers[1](self.layers[0](x_t))
-
             shared_features = self.layers[1](shared_current)
 
             # The original network advances this shared LIF once for CoreSNN
