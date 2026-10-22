@@ -294,7 +294,7 @@ class ViARCSNN_pos(BaseModel):
         x = x #+ self.pos_embed
         x = x.flatten(1)
 
-        temporal_input = x.unsqueeze(0).expand(self.n_steps, -1, -1)
+        #temporal_input = x.unsqueeze(0).expand(self.n_steps, -1, -1)
 
         utils.reset(self)
         output_spikes = []
@@ -302,11 +302,15 @@ class ViARCSNN_pos(BaseModel):
         reg_loss = x.new_zeros(())
         previous_activity = None
 
+        shared_current=self.layers[0](self.layers[0](x))
+
         for step in range(self.n_steps):
-            x_t = temporal_input[step]
-            mean_spikes = mean_spikes + x_t.mean()
-            
-            shared_features =self.layers[1](self.layers[0](x_t))
+            #x_t = temporal_input[step]
+            #mean_spikes = mean_spikes + x_t.mean()
+            #shared_features =self.layers[1](self.layers[0](x_t))
+
+            shared_features = self.layers[1](shared_current)
+
             # The original network advances this shared LIF once for CoreSNN
             # and a second time for the HORN input at every simulation step.
             #core_first = self.layers[1](shared_features)

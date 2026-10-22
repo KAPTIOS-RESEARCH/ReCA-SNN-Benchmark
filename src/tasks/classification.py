@@ -272,11 +272,13 @@ class ClassificationTask(L.LightningModule):
         
 
     def on_train_batch_start(self, batch, batch_idx):
+        torch.cuda.synchronize()
         self._train_batch_started_at = time.perf_counter()
 
     def on_train_batch_end(self, outputs, batch, batch_idx):
         if self._train_batch_started_at is None:
             raise RuntimeError("Training batch timer was not started")
+        torch.cuda.synchronize()
         self._train_epoch_seconds += time.perf_counter() - self._train_batch_started_at
         self._train_batch_started_at = None
 
@@ -315,6 +317,7 @@ class ClassificationTask(L.LightningModule):
         mode, no gradients) and log it like the val metrics."""
         strategy = self.trainer.strategy
         self._notify_callbacks("on_epoch_test_start")
+        torch.cuda.synchronize()
         test_started_at = time.perf_counter()
         with torch.no_grad(), strategy.precision_plugin.forward_context():
             for batch in self._epoch_test_loader:
@@ -322,6 +325,7 @@ class ClassificationTask(L.LightningModule):
                 _, probs, y, avg_activity = self.step(batch)
                 self._update_metrics("test", probs, y)
                 self._log_avg_activity("test", avg_activity)
+        torch.cuda.synchronize()
         self.log(
             "test_inference_time_seconds",
             time.perf_counter() - test_started_at,
@@ -346,11 +350,14 @@ class ClassificationTask(L.LightningModule):
         self._log_avg_activity("test", avg_activity)
 
     def on_test_epoch_start(self):
+        torch.cuda.synchronize()
         self._test_epoch_started_at = time.perf_counter()
 
     def on_test_epoch_end(self):
+        
         if self._test_epoch_started_at is None:
             raise RuntimeError("Test inference timer was not started")
+        torch.cuda.synchronize()
         self.log(
             "test_inference_time_seconds",
             time.perf_counter() - self._test_epoch_started_at,
