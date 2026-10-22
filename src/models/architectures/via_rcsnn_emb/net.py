@@ -203,7 +203,7 @@ class ViARCSNN_pos(BaseModel):
         """self.pos_embed = nn.Parameter(
             torch.zeros(1, 256, 4, 4) #256
         )"""
-        nn.init.trunc_normal_(self.pos_embed, std=0.02)
+        #nn.init.trunc_normal_(self.pos_embed, std=0.02)
 
         self.conv_block = nn.Sequential(
             nn.Conv2d(embed_dim, 96, kernel_size=3, padding=1), #128
