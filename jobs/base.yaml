@@ -1,7 +1,7 @@
 config: ./config/tasks/classification/train.yaml
 
 defaults:
-  trainer.max_epochs: 300 #300 #300
+  trainer.max_epochs: 100 #300 #300
   data: ./config/tasks/classification/medmnist/dataset.yaml
   data.init_args.size: 224
   data.init_args.mmap_mode: r

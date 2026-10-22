@@ -305,26 +305,27 @@ class ViARCSNN_pos(BaseModel):
         for step in range(self.n_steps):
             x_t = temporal_input[step]
             mean_spikes = mean_spikes + x_t.mean()
-
+            
+            shared_features =self.layers[1](self.layers[0](x_t))
             # The original network advances this shared LIF once for CoreSNN
             # and a second time for the HORN input at every simulation step.
-            core_first = self.layers[1](self.layers[0](x_t))
-            core_second = self.layers[3](self.layers[2](core_first))
+            #core_first = self.layers[1](shared_features)
+            core_second = self.layers[3](self.layers[2](shared_features))
             core_third = self.layers[6](
                 self.layers[5](self.layers[4](core_second))
             )
             mean_spikes = (
                 mean_spikes
-                + core_first.mean()
+
                 + core_second.mean()
                 + core_third.mean()
             )
 
-            horn_shared = self.layers[1](self.layers[0](x_t))
-            horn_spikes, _ = self.Rleaky_1(self.fcR(horn_shared))
+            #horn_shared = self.layers[1](shared_features)
+            horn_spikes, _ = self.Rleaky_1(self.fcR(shared_features))
             mean_spikes = (
                 mean_spikes
-                + horn_shared.mean()
+                + shared_features.mean()
                 + horn_spikes.mean()
             )
 
@@ -333,6 +334,7 @@ class ViARCSNN_pos(BaseModel):
                 key=core_third,
                 value=core_third,
             ).squeeze(1)
+            
             output_spike, _ = self.Leaky_out(attended)
             mean_spikes = mean_spikes + output_spike.mean()
             output_spikes.append(output_spike)
