@@ -25,7 +25,7 @@ from src.models.architectures.base import BaseModel
 from src.models.config import DimensionType, ModelConfig
 
 
-class CrossAttention(nn.Module):
+"""class CrossAttention(nn.Module):
     def __init__(
         self,
         query_dim: int,
@@ -57,7 +57,7 @@ class CrossAttention(nn.Module):
         attended = attended.transpose(1, 2).contiguous().view(
             batch_size, -1, self.d_model
         )
-        return self.output_proj(attended)
+        return self.output_proj(attended)"""
 
 
 class CrossAttention(nn.Module):
@@ -255,6 +255,7 @@ class ViARCSNN_pos(BaseModel):
             beta=beta,
             linear_features=n_hidden_RNN if all_to_all else None,
             output=True,
+            init_hidden=True,
             learn_threshold=False,
             learn_beta=False,
             all_to_all=all_to_all,
@@ -289,6 +290,8 @@ class ViARCSNN_pos(BaseModel):
         if x.ndim != 4:
             raise ValueError(f"Expected input with shape [B, C, H, W], got {tuple(x.shape)}.")
 
+        utils.reset(self)
+
         x = self.patch_embed(x)
         x = self.conv_block(x) #.flatten(1)
         x = x #+ self.pos_embed
@@ -296,7 +299,6 @@ class ViARCSNN_pos(BaseModel):
 
         #temporal_input = x.unsqueeze(0).expand(self.n_steps, -1, -1)
 
-        
         output_spikes = []
         mean_spikes = x.new_zeros(())
         reg_loss = x.new_zeros(())
@@ -304,7 +306,7 @@ class ViARCSNN_pos(BaseModel):
 
         shared_current=self.layers[0](x)
 
-        utils.reset(self)
+
 
         for step in range(self.n_steps):
             #x_t = temporal_input[step]

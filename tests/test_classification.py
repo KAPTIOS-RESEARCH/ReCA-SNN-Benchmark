@@ -4,7 +4,7 @@ import lightning as L
 from torch import nn
 from torch.utils.data import DataLoader, TensorDataset
 from src.models.builder import build_task
-from src.tasks.classification import (
+from src.tasks.classification_0 import (
     ClassVotingStrategy,
     ClassificationTask,
     ConfigurableClassificationLoss,

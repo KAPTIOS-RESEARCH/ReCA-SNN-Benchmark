@@ -5,10 +5,10 @@
 #       synapsemnist3d (3D: size 28/64, needs model_config.dimensions: 3d)
 class_path: MedMNISTDataModule
 init_args:
-  flag: pneumoniamnist
+  flag: breastmnist
   size: 224
-  data_path: /datasets
-  batch_size: 64 #32 #36 #64
+  data_path: /datasets #data/medmnist/
+  batch_size: 64  #32 #36
   num_workers: 8
   as_rgb: false
   mmap_mode: null   # "r" to read large (128/224) splits from disk instead of RAM

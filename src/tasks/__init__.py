@@ -2,4 +2,4 @@ from src.models.registry import Registry
 
 TASK_REGISTRY = Registry("task")
 
-from .classification import ClassificationTask
+from .classification_0 import ClassificationTask

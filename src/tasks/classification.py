@@ -175,9 +175,11 @@ class ClassificationTask(L.LightningModule):
         self.plot_every_n_epochs = max(1, plot_every_n_epochs)
         self.test_every_epoch = test_every_epoch
         self._epoch_test_loader = None
-        self._train_epoch_seconds = 0.0
-        self._train_batch_started_at = None
+        self._train_epoch_started_at = None
         self._test_epoch_started_at = None
+        self._test_forward_seconds = 0.0
+        self._test_samples = 0
+        self.inference_warmup_batches = 3
         self.model = build_model(model_config)
         self.example_input_array = torch.randn(model_config.input_shape)
 
@@ -267,28 +269,24 @@ class ClassificationTask(L.LightningModule):
         self._log_avg_activity("train", avg_activity)
         return loss
 
+    @staticmethod
+    def _sync_device(device):
+        """Wait for queued CUDA work; safe on CPU and Apple MPS."""
+        if device.type == "cuda":
+            torch.cuda.synchronize(device)
+        elif device.type == "mps":
+            torch.mps.synchronize()
+
     def on_train_epoch_start(self):
-        self._train_epoch_seconds = 0.0
-        
-
-    def on_train_batch_start(self, batch, batch_idx):
-        torch.cuda.synchronize()
-        self._train_batch_started_at = time.perf_counter()
-
-    def on_train_batch_end(self, outputs, batch, batch_idx):
-        if self._train_batch_started_at is None:
-            raise RuntimeError("Training batch timer was not started")
-        torch.cuda.synchronize()
-        self._train_epoch_seconds += time.perf_counter() - self._train_batch_started_at
-        self._train_batch_started_at = None
+        # Full epoch wall time: includes dataloader, forward/backward, optimizer.
+        self._sync_device(self.device)
+        self._train_epoch_started_at = time.perf_counter()
 
     def on_train_epoch_end(self):
-        self.log(
-            "train_epoch_time_seconds",
-            self._train_epoch_seconds,
-            on_step=False,
-            on_epoch=True,
-        )
+        self._sync_device(self.device)
+        elapsed = time.perf_counter() - self._train_epoch_started_at
+        self.log("train_epoch_time_seconds", elapsed, on_step=False, on_epoch=True)
+        self._train_epoch_started_at = None
 
     def validation_step(self, batch, batch_idx):
         loss, probs, y, avg_activity = self.step(batch)
@@ -312,28 +310,78 @@ class ClassificationTask(L.LightningModule):
         if self._epoch_test_loader is not None and not self.trainer.sanity_checking:
             self._test_epoch(plot)
 
+    def _warmup_inference(self, x: torch.Tensor) -> None:
+        """Untimed forward passes at the same input shape and precision."""
+        with torch.no_grad():
+            for _ in range(self.inference_warmup_batches):
+                self(x)
+        self._sync_device(x.device)
+        # For stateful SNNs, reset persistent neuronal state here if the
+        # model does not already reset it on each forward pass.
+
+    def _evaluate_test_batch(self, batch, warmup: bool = False):
+        """Time only the forward pass; compute metrics outside the timer."""
+        x, y = batch
+        if warmup:
+            self._warmup_inference(x)
+
+        self._sync_device(x.device)
+        started = time.perf_counter()
+        model_output = self(x)
+        self._sync_device(x.device)
+        self._test_forward_seconds += time.perf_counter() - started
+        self._test_samples += x.shape[0]
+
+        firing_rate, _, avg_activity = self._unpack_model_output(model_output)
+        if self.prediction_strategy == "voting":
+            votes = ClassVotingStrategy.compute_votes(
+                firing_rate, self.num_classes, firing_rate.shape[1]
+            )
+            probs = torch.softmax(votes, dim=1)
+        else:
+            probs = torch.softmax(firing_rate, dim=1)
+        self._update_metrics("test", probs, y.long())
+        self._log_avg_activity("test", avg_activity)
+
+    def _reset_test_timers(self):
+        self._test_forward_seconds = 0.0
+        self._test_samples = 0
+        self._sync_device(self.device)
+        self._test_epoch_started_at = time.perf_counter()
+
+    def _log_test_timers(self):
+        self._sync_device(self.device)
+        epoch_seconds = time.perf_counter() - self._test_epoch_started_at
+        forward_seconds = self._test_forward_seconds
+        n = self._test_samples
+        self.log("test_epoch_time_seconds", epoch_seconds,
+                 on_step=False, on_epoch=True)
+        if n > 0 and forward_seconds > 0:
+            self.log("test_inference_time_seconds", forward_seconds,
+                     on_step=False, on_epoch=True)
+            self.log("test_inference_ms_per_image", 1000 * forward_seconds / n,
+                     on_step=False, on_epoch=True)
+            self.log("test_throughput_images_per_second", n / forward_seconds,
+                     on_step=False, on_epoch=True)
+        self._test_epoch_started_at = None
+
     def _test_epoch(self, plot: bool) -> None:
-        """Score the test split inside the validation epoch (model in eval
-        mode, no gradients) and log it like the val metrics."""
+        """Test during validation, preserving the original train/eval mode."""
         strategy = self.trainer.strategy
-        self._notify_callbacks("on_epoch_test_start")
-        torch.cuda.synchronize()
-        test_started_at = time.perf_counter()
-        with torch.no_grad(), strategy.precision_plugin.forward_context():
-            for batch in self._epoch_test_loader:
-                batch = strategy.batch_to_device(batch, dataloader_idx=0)
-                _, probs, y, avg_activity = self.step(batch)
-                self._update_metrics("test", probs, y)
-                self._log_avg_activity("test", avg_activity)
-        torch.cuda.synchronize()
-        self.log(
-            "test_inference_time_seconds",
-            time.perf_counter() - test_started_at,
-            on_step=False,
-            on_epoch=True,
-        )
-        self._notify_callbacks("on_epoch_test_end")
-        self._log_epoch_metrics("test", plot=plot)
+        was_training = self.training
+        self.eval()
+        try:
+            self._notify_callbacks("on_epoch_test_start")
+            self._reset_test_timers()
+            with torch.no_grad(), strategy.precision_plugin.forward_context():
+                for batch_idx, batch in enumerate(self._epoch_test_loader):
+                    batch = strategy.batch_to_device(batch, dataloader_idx=0)
+                    self._evaluate_test_batch(batch, warmup=(batch_idx == 0))
+            self._log_test_timers()
+            self._notify_callbacks("on_epoch_test_end")
+            self._log_epoch_metrics("test", plot=plot)
+        finally:
+            self.train(was_training)
 
     def _notify_callbacks(self, hook: str) -> None:
         """Lightning has no hooks around a test pass run inside validation:
@@ -345,26 +393,14 @@ class ClassificationTask(L.LightningModule):
                 method(self.trainer, self)
 
     def test_step(self, batch, batch_idx):
-        _, probs, y, avg_activity = self.step(batch)
-        self._update_metrics("test", probs, y)
-        self._log_avg_activity("test", avg_activity)
+        # Lightning handles eval mode and no-grad for trainer.test().
+        self._evaluate_test_batch(batch, warmup=(batch_idx == 0))
 
     def on_test_epoch_start(self):
-        torch.cuda.synchronize()
-        self._test_epoch_started_at = time.perf_counter()
+        self._reset_test_timers()
 
     def on_test_epoch_end(self):
-        
-        if self._test_epoch_started_at is None:
-            raise RuntimeError("Test inference timer was not started")
-        torch.cuda.synchronize()
-        self.log(
-            "test_inference_time_seconds",
-            time.perf_counter() - self._test_epoch_started_at,
-            on_step=False,
-            on_epoch=True,
-        )
-        self._test_epoch_started_at = None
+        self._log_test_timers()
         self._log_epoch_metrics("test", plot=True)
 
     def predict_step(self, batch, batch_idx):
@@ -453,14 +489,3 @@ class ClassificationTask(L.LightningModule):
             )
             buf.close()
         plt.close(fig)
-    
-    def _warmup_inference(self, batch, n_warmup=10):
-        """Warm up GPU execution."""
-        x = batch[0]
-
-        with torch.inference_mode(), self.trainer.strategy.precision_plugin.forward_context():
-            for _ in range(n_warmup):
-                self(x)
-
-        if x.device.type == "cuda":
-            torch.cuda.synchronize(x.device)

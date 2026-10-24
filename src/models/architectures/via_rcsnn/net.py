@@ -194,6 +194,7 @@ class ViARCSNN(BaseModel):
             linear_features=n_hidden_RNN if all_to_all else None,
             output=True,
             learn_threshold=False,
+            init_hidden=True,
             learn_beta=False,
             all_to_all=all_to_all,
         )
@@ -220,11 +221,13 @@ class ViARCSNN(BaseModel):
         if x.ndim != 4:
             raise ValueError(f"Expected input with shape [B, C, H, W], got {tuple(x.shape)}.")
 
+        utils.reset(self)
+
         x = self.patch_embed(x)
         x = self.conv_block(x).flatten(1)
         temporal_input = x.unsqueeze(0).expand(self.n_steps, -1, -1)
 
-        utils.reset(self)
+
         output_spikes = []
         mean_spikes = x.new_zeros(())
         reg_loss = x.new_zeros(())
