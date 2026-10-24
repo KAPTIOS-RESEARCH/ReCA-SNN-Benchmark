@@ -453,3 +453,14 @@ class ClassificationTask(L.LightningModule):
             )
             buf.close()
         plt.close(fig)
+    
+    def _warmup_inference(self, batch, n_warmup=10):
+        """Warm up GPU execution."""
+        x = batch[0]
+
+        with torch.inference_mode(), self.trainer.strategy.precision_plugin.forward_context():
+            for _ in range(n_warmup):
+                self(x)
+
+        if x.device.type == "cuda":
+            torch.cuda.synchronize(x.device)

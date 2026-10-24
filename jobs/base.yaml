@@ -16,7 +16,7 @@ experiments:
   - name: ${model}_${dataset}_224_${network}_s${seed}
     run_group: ${model}_${pipeline_timestamp}
     matrix:
-      model: [via_rcsnn_pos] #e_spikeformer5m
+      model: [e_spikeformer5m] #e_spikeformer5m via_rcsnn_pos
       dataset:
         - breastmnist
         - organamnist      
