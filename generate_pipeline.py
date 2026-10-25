@@ -232,6 +232,11 @@ def build_job(exp: dict, prev_job: str | None) -> dict:
         "resource_group": "training_lock",
         "script": build_script(exp),
         "allow_failure": True,
+        "artifacts": {
+            "when": "always",
+            "paths": ["logs/**/model.ckpt"],
+            "expire_in": "never",
+        },
     }
     if prev_job:
         job["needs"] = [{"job": prev_job, "optional": True}]

@@ -145,6 +145,8 @@ python main.py fit --config ./config/tasks/classification/train.yaml \
 
 After `fit`, every run is scored on the test split using the best checkpoint, and only then uploads its checkpoint and ONNX export to MLflow. `--upload_models false` keeps those two files local; metrics and figures are logged either way. `--model.plot_every_n_epochs N` logs the validation confusion-matrix and ROC images every N epochs and on the last one, instead of every epoch. `--model.test_every_epoch true` instead scores the test split after every validation epoch and logs `test_*` epoch-wise (same step as `val_*`), so train/val/test curves can be compared; the test after `fit` is then skipped, and the CV summary reports each run's test scores from its lowest-`val_loss` epoch. Test scores never steer training: checkpointing and early stopping still monitor `val_loss`. `jobs/base.yaml` sets the upload and plot options (`false`, `10`) for the cross-validation folds, because uploads to the MLflow server are slow. Runs are tagged `dataset`, `image_size`, `fold` (when set) and `seed`, and named `<arch>_<dims>_<network>_<dataset>[_f<k>]_s<seed>_<timestamp>`.
 
+Generated GitLab training jobs retain `logs/<run_name>/model.ckpt` as a downloadable job artifact indefinitely, even when MLflow uploads are disabled. The checkpoint callback uses `save_top_k: 1`, so this is the single best checkpoint by `val_loss` for that run, not a checkpoint from every epoch.
+
 ### 2.3. SNN options
 
 `model.model_config.snn_config` (only read when `network_type: snn`):

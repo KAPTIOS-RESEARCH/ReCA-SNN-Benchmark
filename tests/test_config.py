@@ -194,6 +194,12 @@ def test_pipeline_ends_with_one_summary_job_per_pipeline():
     pipeline = build_pipeline(experiments)
 
     assert pipeline["stages"] == ["train", "summarize"]
+    train_job = pipeline[experiments[0]["name"]]
+    assert train_job["artifacts"] == {
+        "when": "always",
+        "paths": ["logs/**/model.ckpt"],
+        "expire_in": "never",
+    }
     summary = pipeline["summarize-cv"]
     assert summary["stage"] == "summarize" and summary["when"] == "always"
     assert "needs" not in summary  # waits for the whole train stage
