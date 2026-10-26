@@ -1,6 +1,7 @@
 """ViA-RCSNN temporal feature-attention vs classification confidence study.
 
-1) load the trained backbone and MNIST test dataloader:
+Integrate with your existing project, after loading your trained backbone and
+PneumoniaMNIST test dataloader:
 
     from analyze_temporal_attention import analyze_loader, plot_temporal_metrics, delta_correlations
 

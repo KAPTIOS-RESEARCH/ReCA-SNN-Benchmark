@@ -293,7 +293,7 @@ def build_summary_job(groups: list[str]) -> dict:
         "extends": ".train_base",
         "stage": "summarize",
         "when": "always",
-        "timeout": "30m",
+        "timeout": "72h",
         "script": [f"uv run --frozen python summarize_cv.py {args}"],
     }
 
