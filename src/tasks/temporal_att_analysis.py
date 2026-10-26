@@ -22,13 +22,8 @@ from typing import Any, Mapping
 import torch
 import yaml
 
-try:
-    from confidence_analysis import analyze_loader, delta_correlations, plot_temporal_metrics
-except ImportError:
-    from analyze_temporal_attention import analyze_loader, delta_correlations, plot_temporal_metrics
+from src.tasks.confidence_analysis import analyze_loader, delta_correlations, plot_temporal_metrics
 
-#ROOT = Path(__file__).resolve().parent
-#DEFAULT_CONFIG = ROOT / "config" / "parameters_confidence_analysis.yaml"
 ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_CONFIG = "config/tasks/analysis/parameters_confidence_analysis.yaml"
 
@@ -200,7 +195,7 @@ def main():
     if results.empty:
         raise RuntimeError("No samples were evaluated")
 
-    output_dir = project_path(cfg.get("output_dir", "temporal_attention_results"))
+    output_dir = project_path(cfg.get("output_dir", "logs/temporal_attention_results"))
     output_dir.mkdir(parents=True, exist_ok=True)
     results.to_csv(output_dir / "per_sample_per_timestep.csv", index=False)
     plot_temporal_metrics(results, output_dir / "mean_temporal_metrics.png")
