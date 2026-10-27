@@ -112,7 +112,7 @@ class CrossAttention(nn.Module):
 
 
 @BACKBONE_REGISTRY.register("via_rcsnn_residual")
-class ViARCSNN_pos(BaseModel):
+class ViARCSNN_residual(BaseModel):
     """Independent port of the earlier ViA-CRSNN implementation."""
 
     manages_spiking_dynamics = True
@@ -131,7 +131,7 @@ class ViARCSNN_pos(BaseModel):
             threshold: float = 0.5,
             cross_last: bool = True,
             all_to_all: bool = False,
-            lm_spk_num: float = 0.0001,
+            lm_spk_num: float = 0.00001,
             n_output: int | None = None,
             hidden_dim: int | None = None,
             recurrent_dim: int | None = None,
@@ -212,18 +212,18 @@ class ViARCSNN_pos(BaseModel):
 
             nn.Conv2d(96, 192, kernel_size=3, padding=1),  # 128. 256
             nn.BatchNorm2d(192),  # 256
-            nn.ReLU(),
-            #nn.AdaptiveMaxPool2d((4, 4)) #4, 4
-            SafeAdaptiveAvgPool2d((4, 4)),
+        
         )
 
-        """self.shortcut = nn.Sequential(
-            nn.Conv2d(embed_dim, 192, 1, stride=2),
+        self.shortcut = nn.Sequential(
+            nn.AvgPool2d(kernel_size=2, stride=2),
+            nn.Conv2d(embed_dim, 192, 1),
             nn.BatchNorm2d(192),
-        )"""
+        )
 
-        #self.relu = nn.ReLU()
+        self.relu = nn.ReLU()
         #self.pool = nn.AdaptiveMaxPool2d((4, 4))
+        self.pool = SafeAdaptiveAvgPool2d((4, 4))
 
         self.layers = nn.Sequential(
             nn.Linear(192 * 4 * 4, 1000),  # 256 * 4 *4
@@ -269,15 +269,10 @@ class ViARCSNN_pos(BaseModel):
 
         attention_output_dim = config.out_channels if cross_last else n_hidden
 
-        #self.residual_proj = nn.Linear(n_hidden, attention_output_dim)
+        self.residual_proj = nn.Linear(n_hidden, attention_output_dim)
         #self.residual_scale = nn.Parameter(torch.tensor(0.1))
 
-        """self.crossATT = CrossAttention(
-            query_dim=n_hidden_RNN,
-            d_model=n_hidden,
-
-            output_dim=attention_output_dim,
-        )"""
+   
         self.crossATT = CrossAttention(
             query_dim=n_hidden_RNN,  # 500
             key_dim=n_hidden,  # 1000
@@ -304,10 +299,9 @@ class ViARCSNN_pos(BaseModel):
         x = self.patch_embed(x)
 
         # residual connection conv
-        x = self.conv_block(x) #+ self.shortcut(x)  # .flatten(1)
+        x = self.conv_block(x) + self.shortcut(x)  # .flatten(1)
         x = self.pool(self.relu(x))  # new
 
-        # x = x #+ self.pos_embed
         x = x.flatten(1)
 
         # temporal_input = x.unsqueeze(0).expand(self.n_steps, -1, -1)
@@ -332,17 +326,10 @@ class ViARCSNN_pos(BaseModel):
             core_third = self.layers[6](
                 self.layers[5](self.layers[4](core_second))
             )
-            """mean_spikes = (
-                mean_spikes
+    
 
-                + core_second.mean()
-                + core_third.mean()
-            )"""
-
-            # horn_shared = self.layers[1](shared_features)
             horn_spikes, _ = self.Rleaky_1(self.fcR(shared_features))
 
-            # mean_spikes = (mean_spikes + shared_features.mean() + horn_spikes.mean())
 
             attended = self.crossATT(
                 query=horn_spikes,
@@ -351,10 +338,9 @@ class ViARCSNN_pos(BaseModel):
             ).squeeze(1)
 
             # residual connection core
-            attended = attended #+ self.residual_scale * self.residual_proj(core_third)
+            attended = attended #+ self.residual_proj(core_third) #self.residual_scale * 
 
             output_spike, _ = self.Leaky_out(attended)
-            # mean_spikes = mean_spikes + output_spike.mean()
             output_spikes.append(output_spike)
 
             activity_t = (
@@ -371,7 +357,7 @@ class ViARCSNN_pos(BaseModel):
             reg_loss += self.lm_spN * activity_t
 
             if previous_activity is not None:
-                reg_loss = reg_loss + self.lm_spN * torch.abs(
+                reg_loss = reg_loss + self.lm_spN/10 * torch.abs(
                     activity_t - previous_activity
                 )
             previous_activity = activity_t

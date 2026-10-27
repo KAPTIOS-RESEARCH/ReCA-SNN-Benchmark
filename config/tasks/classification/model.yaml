@@ -1,7 +1,7 @@
 class_path: src.tasks.classification.ClassificationTask
 init_args:
   model_config:
-    architecture: via_rcsnn_pos #e_spikeformer5m  #via_rcsnn_pos #e_spikeformer5m
+    architecture: via_rcsnn_light_2 #via_rcsnn_light #e_spikeformer5m   #e_spikeformer5m
     dimensions: 2d
     conv_type: standard
     norm_type: batch
@@ -16,4 +16,4 @@ init_args:
     class_path: src.tasks.classification.ConfigurableClassificationLoss
     init_args:
       loss_type: cross_entropy
-      regularization_weight: 0.0001 #1.0  0.001
+      #regularization_weight: 0.0001 #1.0  0.001
