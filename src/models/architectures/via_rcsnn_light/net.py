@@ -20,17 +20,29 @@ import torch.nn.functional as F
 from src.models.architectures import BACKBONE_REGISTRY
 from src.models.architectures.base import init_weights
 
+<<<<<<< HEAD
+=======
+
+>>>>>>> 0e03818 (viarcsnnlight)
 from src.models.architectures.base import BaseModel
 from src.models.config import DimensionType, ModelConfig
 
 
 class CrossAttention(nn.Module):
     def __init__(
+<<<<<<< HEAD
             self,
             query_dim: int,
             d_model: int,
             output_dim: int,
             dropout: float = 0.1,
+=======
+        self,
+        query_dim: int,
+        d_model: int,
+        output_dim: int,
+        dropout: float = 0.1,
+>>>>>>> 0e03818 (viarcsnnlight)
     ):
         super().__init__()
         self.d_model = d_model
@@ -41,10 +53,17 @@ class CrossAttention(nn.Module):
         self.dropout = nn.Dropout(dropout)
 
     def forward(
+<<<<<<< HEAD
             self,
             query: torch.Tensor,
             key: torch.Tensor,
             value: torch.Tensor,
+=======
+        self,
+        query: torch.Tensor,
+        key: torch.Tensor,
+        value: torch.Tensor,
+>>>>>>> 0e03818 (viarcsnnlight)
     ) -> torch.Tensor:
         batch_size = query.size(0)
         q = self.q_proj(query).view(batch_size, -1, self.d_model).transpose(1, 2)
@@ -61,12 +80,21 @@ class CrossAttention(nn.Module):
 
 class CrossAttention(nn.Module):
     def __init__(
+<<<<<<< HEAD
             self,
             query_dim: int,
             key_dim: int,
             attention_dim: int,
             output_dim: int,
             dropout: float = 0.1,
+=======
+        self,
+        query_dim: int,
+        key_dim: int,
+        attention_dim: int,
+        output_dim: int,
+        dropout: float = 0.1,
+>>>>>>> 0e03818 (viarcsnnlight)
     ):
         super().__init__()
 
@@ -84,6 +112,7 @@ class CrossAttention(nn.Module):
         self.dropout = nn.Dropout(dropout)
 
     def forward(self, query, key, value):
+<<<<<<< HEAD
         q = self.q_proj(query)  # [B, D]
         k = self.k_proj(key)  # [B, D]
         v = self.v_proj(value)  # [B, D]
@@ -91,6 +120,16 @@ class CrossAttention(nn.Module):
         q = q.unsqueeze(-1)  # [B, D, 1]
         k = k.unsqueeze(-1)  # [B, D, 1]
         v = v.unsqueeze(-1)  # [B, D, 1]
+=======
+
+        q = self.q_proj(query)  # [B, D]
+        k = self.k_proj(key)    # [B, D]
+        v = self.v_proj(value)  # [B, D]
+
+        q = q.unsqueeze(-1)     # [B, D, 1]
+        k = k.unsqueeze(-1)     # [B, D, 1]
+        v = v.unsqueeze(-1)     # [B, D, 1]
+>>>>>>> 0e03818 (viarcsnnlight)
 
         scores = torch.matmul(
             q,
@@ -111,14 +150,20 @@ class CrossAttention(nn.Module):
 
         return self.output_proj(attended)
 
+<<<<<<< HEAD
 
 @BACKBONE_REGISTRY.register("via_rcsnn_light")
 class ViARCSNN_light(BaseModel):
+=======
+@BACKBONE_REGISTRY.register("via_rcsnn_light")
+class ViARCSNN_pos(BaseModel):
+>>>>>>> 0e03818 (viarcsnnlight)
     """Independent port of the earlier ViA-CRSNN implementation."""
 
     manages_spiking_dynamics = True
 
     def __init__(
+<<<<<<< HEAD
             self,
             config: ModelConfig,
             image_size: int | None = None,
@@ -138,6 +183,27 @@ class ViARCSNN_light(BaseModel):
             recurrent_dim: int | None = None,
             spike_regularization: float | None = None,
             recurrent_all_to_all: bool | None = None,
+=======
+        self,
+        config: ModelConfig,
+        image_size: int | None = None,
+        patch_size: int = 16,
+        patch_overlap: float = 0.7, # 0.5
+        embed_dim: int = 64,
+        n_hidden: int = 1000,
+        n_hidden_RNN: int = 500,
+        n_steps: int = 4, #5,
+        beta: float = 0.8,
+        threshold: float = 0.5,
+        cross_last: bool = True,
+        all_to_all: bool = False,
+        lm_spk_num: float = 0.001,
+        n_output: int | None = None,
+        hidden_dim: int | None = None,
+        recurrent_dim: int | None = None,
+        spike_regularization: float | None = None,
+        recurrent_all_to_all: bool | None = None,
+>>>>>>> 0e03818 (viarcsnnlight)
     ):
         super().__init__(config.checkpoint_path)
         if config.dimensions != DimensionType.TWO_D:
@@ -202,15 +268,24 @@ class ViARCSNN_light(BaseModel):
         """self.pos_embed = nn.Parameter(
             torch.zeros(1, 256, 4, 4) #256
         )"""
+<<<<<<< HEAD
         # nn.init.trunc_normal_(self.pos_embed, std=0.02)
 
         self.conv_block = nn.Sequential(
             nn.Conv2d(embed_dim, 96, kernel_size=3, padding=1),  # 128
             nn.BatchNorm2d(96),  # 128
+=======
+        #nn.init.trunc_normal_(self.pos_embed, std=0.02)
+
+        self.conv_block = nn.Sequential(
+            nn.Conv2d(embed_dim, 96, kernel_size=3, padding=1), #128
+            nn.BatchNorm2d(96),#128
+>>>>>>> 0e03818 (viarcsnnlight)
             nn.ReLU(),
 
             nn.MaxPool2d(kernel_size=2, stride=2),
 
+<<<<<<< HEAD
             nn.Conv2d(96, 192, kernel_size=3, padding=1),  # 128. 256
             nn.BatchNorm2d(192),  # 256
             nn.ReLU(),
@@ -220,6 +295,17 @@ class ViARCSNN_light(BaseModel):
 
         self.layers = nn.Sequential(
             nn.Linear(192 * 2 * 2, 1000),  # 256 * 4 *4
+=======
+            nn.Conv2d(96, 192, kernel_size=3, padding=1),#128. 256
+            nn.BatchNorm2d(192), #256
+            nn.ReLU(),
+            nn.AdaptiveMaxPool2d((2, 2)) #4, 4
+            #SafeAdaptiveAvgPool2d((4, 4)),
+        )
+
+        self.layers = nn.Sequential(
+            nn.Linear(192 * 2 * 2, 1000),#256 * 4 *4 
+>>>>>>> 0e03818 (viarcsnnlight)
             snn.Leaky(
                 beta=beta,
                 threshold=threshold,
@@ -263,13 +349,21 @@ class ViARCSNN_light(BaseModel):
         """self.crossATT = CrossAttention(
             query_dim=n_hidden_RNN,
             d_model=n_hidden,
+<<<<<<< HEAD
 
+=======
+            
+>>>>>>> 0e03818 (viarcsnnlight)
             output_dim=attention_output_dim,
         )"""
         self.crossATT = CrossAttention(
             query_dim=n_hidden_RNN,  # 500
             key_dim=n_hidden,  # 1000
+<<<<<<< HEAD
             attention_dim=256,  # 128
+=======
+            attention_dim=256, # 128
+>>>>>>> 0e03818 (viarcsnnlight)
             output_dim=attention_output_dim,
         )
         self.Leaky_out = snn.Leaky(
@@ -282,42 +376,72 @@ class ViARCSNN_light(BaseModel):
         )
 
     def forward(
+<<<<<<< HEAD
             self,
             x: torch.Tensor,
+=======
+        self,
+        x: torch.Tensor,
+>>>>>>> 0e03818 (viarcsnnlight)
     ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
         if x.ndim != 4:
             raise ValueError(f"Expected input with shape [B, C, H, W], got {tuple(x.shape)}.")
 
         x = self.patch_embed(x)
+<<<<<<< HEAD
         x = self.conv_block(x)  # .flatten(1)
         x = x  # + self.pos_embed
         x = x.flatten(1)
 
         # temporal_input = x.unsqueeze(0).expand(self.n_steps, -1, -1)
 
+=======
+        x = self.conv_block(x) #.flatten(1)
+        x = x #+ self.pos_embed
+        x = x.flatten(1)
+
+        #temporal_input = x.unsqueeze(0).expand(self.n_steps, -1, -1)
+
+        
+>>>>>>> 0e03818 (viarcsnnlight)
         output_spikes = []
         mean_spikes = x.new_zeros(())
         reg_loss = x.new_zeros(())
         previous_activity = None
 
+<<<<<<< HEAD
         shared_current = self.layers[0](x)
+=======
+        shared_current=self.layers[0](x)
+>>>>>>> 0e03818 (viarcsnnlight)
 
         utils.reset(self)
 
         for step in range(self.n_steps):
+<<<<<<< HEAD
             # x_t = temporal_input[step]
             # mean_spikes = mean_spikes + x_t.mean()
             # shared_features =self.layers[1](self.layers[0](x_t))
+=======
+            #x_t = temporal_input[step]
+            #mean_spikes = mean_spikes + x_t.mean()
+            #shared_features =self.layers[1](self.layers[0](x_t))
+>>>>>>> 0e03818 (viarcsnnlight)
             shared_features = self.layers[1](shared_current)
 
             # The original network advances this shared LIF once for CoreSNN
             # and a second time for the HORN input at every simulation step.
+<<<<<<< HEAD
             # core_first = self.layers[1](shared_features)
+=======
+            #core_first = self.layers[1](shared_features)
+>>>>>>> 0e03818 (viarcsnnlight)
             core_second = self.layers[3](self.layers[2](shared_features))
             core_third = self.layers[6](
                 self.layers[5](self.layers[4](core_second))
             )
             mean_spikes = (
+<<<<<<< HEAD
                     mean_spikes
 
                     + core_second.mean()
@@ -330,6 +454,20 @@ class ViARCSNN_light(BaseModel):
                     mean_spikes
                     + shared_features.mean()
                     + horn_spikes.mean()
+=======
+                mean_spikes
+
+                + core_second.mean()
+                + core_third.mean()
+            )
+
+            #horn_shared = self.layers[1](shared_features)
+            horn_spikes, _ = self.Rleaky_1(self.fcR(shared_features))
+            mean_spikes = (
+                mean_spikes
+                + shared_features.mean()
+                + horn_spikes.mean()
+>>>>>>> 0e03818 (viarcsnnlight)
             )
 
             attended = self.crossATT(
