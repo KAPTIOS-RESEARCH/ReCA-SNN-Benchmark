@@ -339,20 +339,17 @@ class ViARCSNN_pos(BaseModel):
             core_third = self.layers[6](
                 self.layers[5](self.layers[4](core_second))
             )
-            mean_spikes = (
+            """mean_spikes = (
                 mean_spikes
 
                 + core_second.mean()
                 + core_third.mean()
-            )
+            )"""
 
             #horn_shared = self.layers[1](shared_features)
             horn_spikes, _ = self.Rleaky_1(self.fcR(shared_features))
-            mean_spikes = (
-                mean_spikes
-                + shared_features.mean()
-                + horn_spikes.mean()
-            )
+
+            #mean_spikes = (mean_spikes + shared_features.mean() + horn_spikes.mean())
 
             attended = self.crossATT(
                 query=horn_spikes,
@@ -365,17 +362,29 @@ class ViARCSNN_pos(BaseModel):
             attended = attended + self.residual_scale * self.residual_proj(core_third)
 
             output_spike, _ = self.Leaky_out(attended)
-            mean_spikes = mean_spikes + output_spike.mean()
+            #mean_spikes = mean_spikes + output_spike.mean()
             output_spikes.append(output_spike)
 
-            reg_loss = reg_loss + self.lm_spN * mean_spikes
+            activity_t = (
+                shared_features.mean()
+                + core_second.mean()
+                + core_third.mean()
+                + horn_spikes.mean()
+                + output_spike.mean()
+            ) / 5
+            
+             mean_spikes += activity_t
+
+            # Activity penalty
+            reg_loss += self.lm_spN * activity_t
+
             if previous_activity is not None:
                 reg_loss = reg_loss + self.lm_spN * torch.abs(
-                    mean_spikes - previous_activity
+                    activity_t - previous_activity
                 )
             previous_activity = mean_spikes
 
         firing_rate = torch.stack(output_spikes, dim=0).mean(dim=0)
         reg_loss = reg_loss / self.n_steps
-        average_activity = mean_spikes / (7 * self.n_steps)
+        average_activity = mean_spikes / self.n_steps #7 * self.n_steps
         return firing_rate, reg_loss, average_activity
