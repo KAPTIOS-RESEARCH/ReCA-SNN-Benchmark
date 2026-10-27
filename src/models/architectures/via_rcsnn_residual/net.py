@@ -111,7 +111,7 @@ class CrossAttention(nn.Module):
         return self.output_proj(attended)
 
 
-@BACKBONE_REGISTRY.register("via_rcsnn_pos")
+@BACKBONE_REGISTRY.register("via_rcsnn_residual")
 class ViARCSNN_pos(BaseModel):
     """Independent port of the earlier ViA-CRSNN implementation."""
 
