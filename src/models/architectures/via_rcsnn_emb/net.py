@@ -131,7 +131,7 @@ class ViARCSNN_pos(BaseModel):
             threshold: float = 0.5,
             cross_last: bool = True,
             all_to_all: bool = False,
-            lm_spk_num: float = 0.001,
+            lm_spk_num: float = 0.0001,
             n_output: int | None = None,
             hidden_dim: int | None = None,
             recurrent_dim: int | None = None,
@@ -212,21 +212,21 @@ class ViARCSNN_pos(BaseModel):
 
             nn.Conv2d(96, 192, kernel_size=3, padding=1),  # 128. 256
             nn.BatchNorm2d(192),  # 256
-            # nn.ReLU(),
-            # nn.AdaptiveMaxPool2d((2, 2)) #4, 4
-            # SafeAdaptiveAvgPool2d((4, 4)),
+            nn.ReLU(),
+            #nn.AdaptiveMaxPool2d((4, 4)) #4, 4
+            SafeAdaptiveAvgPool2d((4, 4)),
         )
 
-        self.shortcut = nn.Sequential(
+        """self.shortcut = nn.Sequential(
             nn.Conv2d(embed_dim, 192, 1, stride=2),
             nn.BatchNorm2d(192),
-        )
+        )"""
 
-        self.relu = nn.ReLU()
-        self.pool = nn.AdaptiveMaxPool2d((2, 2))
+        #self.relu = nn.ReLU()
+        #self.pool = nn.AdaptiveMaxPool2d((4, 4))
 
         self.layers = nn.Sequential(
-            nn.Linear(192 * 2 * 2, 1000),  # 256 * 4 *4
+            nn.Linear(192 * 4 * 4, 1000),  # 256 * 4 *4
             snn.Leaky(
                 beta=beta,
                 threshold=threshold,
@@ -269,8 +269,8 @@ class ViARCSNN_pos(BaseModel):
 
         attention_output_dim = config.out_channels if cross_last else n_hidden
 
-        self.residual_proj = nn.Linear(n_hidden, attention_output_dim)
-        self.residual_scale = nn.Parameter(torch.tensor(0.1))
+        #self.residual_proj = nn.Linear(n_hidden, attention_output_dim)
+        #self.residual_scale = nn.Parameter(torch.tensor(0.1))
 
         """self.crossATT = CrossAttention(
             query_dim=n_hidden_RNN,
@@ -304,7 +304,7 @@ class ViARCSNN_pos(BaseModel):
         x = self.patch_embed(x)
 
         # residual connection conv
-        x = self.conv_block(x) + self.shortcut(x)  # .flatten(1)
+        x = self.conv_block(x) #+ self.shortcut(x)  # .flatten(1)
         x = self.pool(self.relu(x))  # new
 
         # x = x #+ self.pos_embed
@@ -351,7 +351,7 @@ class ViARCSNN_pos(BaseModel):
             ).squeeze(1)
 
             # residual connection core
-            attended = attended + self.residual_scale * self.residual_proj(core_third)
+            attended = attended #+ self.residual_scale * self.residual_proj(core_third)
 
             output_spike, _ = self.Leaky_out(attended)
             # mean_spikes = mean_spikes + output_spike.mean()
