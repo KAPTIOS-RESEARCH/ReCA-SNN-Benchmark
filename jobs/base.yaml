@@ -18,10 +18,12 @@ experiments:
     matrix:
       model: [via_rcsnn_densnet] #e_spikeformer5m via_rcsnn_light
       dataset:
+        - bloodmnist
+        - breastmnist
         - pneumoniamnist
         - organamnist
-        - breastmnist
-        - bloodmnist
+        
+        
         
         
       network: [ann] #ann

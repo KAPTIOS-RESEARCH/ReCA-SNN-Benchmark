@@ -97,7 +97,7 @@ class ViARCSNN_light_2(BaseModel):
             threshold: float = 0.5,
             cross_last: bool = True,
             all_to_all: bool = False, #false
-            lm_spk_num: float = 0.00001,
+            lm_spk_num: float = 0.0001,
             n_output: int | None = None,
             hidden_dim: int | None = None,
             recurrent_dim: int | None = None,
