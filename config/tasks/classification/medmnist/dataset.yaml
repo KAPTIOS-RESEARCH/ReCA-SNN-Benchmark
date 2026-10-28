@@ -7,9 +7,9 @@ class_path: MedMNISTDataModule
 init_args:
   flag: breastmnist
   size: 224
-  data_path: /datasets #/datasets #data/medmnist/ #/datasets 
-  batch_size: 64 #64  #32 #36
+  data_path: data/medmnist/ #/datasets # s
+  batch_size: 1 #64 #64  #32 #36
   num_workers: 8
   as_rgb: false
   mmap_mode: r #null   # "r" to read large (128/224) splits from disk instead of RAM
-  download: false
+  download: True

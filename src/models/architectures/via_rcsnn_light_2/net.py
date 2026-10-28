@@ -96,7 +96,7 @@ class ViARCSNN_light_2(BaseModel):
             beta: float = 0.8,
             threshold: float = 0.5,
             cross_last: bool = True,
-            all_to_all: bool = False,
+            all_to_all: bool = False, #false
             lm_spk_num: float = 0.00001,
             n_output: int | None = None,
             hidden_dim: int | None = None,
@@ -255,6 +255,8 @@ class ViARCSNN_light_2(BaseModel):
 
 
         output_spikes = []
+        output_membranes = []
+
         mean_spikes = x.new_zeros(())
         reg_loss = x.new_zeros(())
         previous_activity = None
@@ -294,7 +296,10 @@ class ViARCSNN_light_2(BaseModel):
             # residual connection core
             attended = attended
 
-            output_spike, _ = self.Leaky_out(attended)
+            output_spike, output_mem = self.Leaky_out(attended)
+
+            output_membranes.append(output_mem)
+
             # mean_spikes = mean_spikes + output_spike.mean()
             output_spikes.append(output_spike)
 
@@ -317,7 +322,11 @@ class ViARCSNN_light_2(BaseModel):
                 )
             previous_activity = activity_t
 
+        # After temporal loop
+        logits = torch.stack(
+            output_membranes, dim=0
+        ).mean(dim=0)
         firing_rate = torch.stack(output_spikes, dim=0).mean(dim=0)
         reg_loss = reg_loss / self.n_steps
         average_activity = mean_spikes / self.n_steps  # 7 * self.n_steps
-        return firing_rate, reg_loss, average_activity
+        return firing_rate, reg_loss, average_activity #firing_rate
