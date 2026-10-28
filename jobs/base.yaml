@@ -16,10 +16,10 @@ experiments:
   - name: ${model}_${dataset}_224_${network}_s${seed}
     run_group: ${model}_${pipeline_timestamp}
     matrix:
-      model: [via_rcsnn_light_2] #e_spikeformer5m via_rcsnn_light
+      model: [via_rcsnn_light] #e_spikeformer5m via_rcsnn_light
       dataset:
-        - bloodmnist
         - breastmnist
+        - bloodmnist
         - pneumoniamnist
         - organamnist
         
