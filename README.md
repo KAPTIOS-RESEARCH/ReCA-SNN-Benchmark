@@ -153,7 +153,7 @@ Generated GitLab training jobs retain `logs/<run_name>/model.ckpt` as a download
 
 | key | default | meaning |
 | --- | --- | --- |
-| `n_steps` | `2` | timesteps the static input is replayed for |
+| `n_steps` | `4` | timesteps the static input is replayed for |
 | `readout` | `rate` | `rate`: mean of per-step outputs; `membrane`: final potential of a non-spiking LIF integrator |
 | `mpp_std` | `0.0` | std of training-time Gaussian noise on membrane potentials (regularizer) |
 | `channel_as_time` | `false` | step over depth (5-D) or channels (4-D) instead of repeating the input |

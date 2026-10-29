@@ -9,7 +9,7 @@ dataset: breastmnist
 size: 224
 data_path: data/medmnist
 batch_size: 64
-num_workers: 0   # Safer on macOS while debugging; increase later if desired
+num_workers: 0   
 as_rgb: false
 mmap: false
 no_download: false

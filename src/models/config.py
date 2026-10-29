@@ -35,7 +35,7 @@ class SNNReadout(Enum):
 
 @dataclass
 class SNNConfig:
-    n_steps: int = 2
+    n_steps: int = 4
     readout: Union[SNNReadout, str] = SNNReadout.RATE
     mpp_std: float = 0.0
     channel_as_time: bool = False
