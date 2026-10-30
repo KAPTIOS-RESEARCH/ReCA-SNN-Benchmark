@@ -79,7 +79,7 @@ class CrossAttention(nn.Module):
 
         self.output_proj = nn.Linear(
             attention_dim,
-            attention_dim,
+            output_dim,
         )
 
         self.dropout = nn.Dropout(dropout)
@@ -299,6 +299,7 @@ class ViARCSNN_pos(BaseModel):
 
         # Initialization
         output_spikes = []
+        output_mems = []
 
         total_activity = x.new_zeros(())
         activity_loss = x.new_zeros(())
@@ -341,8 +342,9 @@ class ViARCSNN_pos(BaseModel):
             ).squeeze(1)
 
             # Output spiking layer
-            output_spike, _ = self.Leaky_out(attended)
+            output_spike, output_mem = self.Leaky_out(attended)
             output_spikes.append(output_spike)
+            output_mems.append(output_mem)
 
             # ------------------------------------------
             # SPIKING ACTIVITY
@@ -402,4 +404,8 @@ class ViARCSNN_pos(BaseModel):
             output_spikes, dim=0
         ).mean(dim=0)
 
-        return firing_rate, reg_loss, average_activity
+        membran_potential = torch.stack(
+            output_mems, dim=0
+        ).mean(dim=0)
+
+        return membran_potential, reg_loss, average_activity
