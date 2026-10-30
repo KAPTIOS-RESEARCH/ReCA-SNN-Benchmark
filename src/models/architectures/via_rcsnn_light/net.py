@@ -25,7 +25,7 @@ from src.models.architectures.base import BaseModel
 from src.models.config import DimensionType, ModelConfig
 
 
-class CrossAttention(nn.Module):
+"""class CrossAttention(nn.Module):
     def __init__(
         self,
         query_dim: int,
@@ -57,7 +57,7 @@ class CrossAttention(nn.Module):
         attended = attended.transpose(1, 2).contiguous().view(
             batch_size, -1, self.d_model
         )
-        return self.output_proj(attended)
+        return self.output_proj(attended)"""
 
 
 class CrossAttention(nn.Module):
@@ -271,7 +271,7 @@ class ViARCSNN_pos(BaseModel):
             query_dim=n_hidden_RNN,  # 500
             key_dim=n_hidden,  # 1000
             attention_dim=256, # 128
-            output_dim=attention_output_dim,
+            output_dim=self.n_output, #attention_output_dim
         )
         self.Leaky_out = snn.Leaky(
             beta=beta,
@@ -305,6 +305,7 @@ class ViARCSNN_pos(BaseModel):
         temporal_loss = x.new_zeros(())
 
         previous_activity = None
+
 
         shared_current = self.layers[0](x)
 

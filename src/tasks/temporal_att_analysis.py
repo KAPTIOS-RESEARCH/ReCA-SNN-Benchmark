@@ -3,7 +3,7 @@
 From the repository root:
     python run_temporal_attention.py
 or:
-    python run_temporal_attention.py --config config/parameters_confidence_analysis.yaml
+    python run_temporal_attention.py --config config/analysis/parameters_confidence_analysis.yaml
 
 Requires the chosen backbone to implement forward(images, return_trace=True).
 Uses confidence_analysis.py (or analyze_temporal_attention.py) for metrics.
@@ -17,14 +17,17 @@ import argparse
 import importlib
 import json
 from pathlib import Path
+import sys
+
 from typing import Any, Mapping
 
 import torch
 import yaml
 
-from src.tasks.confidence_analysis import analyze_loader, delta_correlations, plot_temporal_metrics
+from confidence_analysis import analyze_loader, delta_correlations, plot_temporal_metrics
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT))
 DEFAULT_CONFIG = "config/tasks/analysis/parameters_confidence_analysis.yaml"
 
 def import_symbol(spec: str):
@@ -129,7 +132,7 @@ def main():
     device = choose_device(str(cfg.get("device", "auto")))
     checkpoint = load_checkpoint(project_path(cfg["ckpt"]), bool(cfg.get("trusted_checkpoint", False)))
 
-    # IMPORTANT: use saved ModelConfig rather than reconstructing input_shape/enums.
+    #
     from src.models.config import ModelConfig
     saved_cfg = checkpoint["hyper_parameters"]["model_config"]
 
@@ -138,9 +141,21 @@ def main():
         saved_cfg["snn_config"]["readout"].lower()
     )
 
+
+
     model_config = ModelConfig(**saved_cfg)
     if model_config.architecture != cfg.get("checkpoint_architecture", model_config.architecture):
         raise ValueError("YAML checkpoint_architecture differs from checkpoint architecture")
+
+    print("\n--- MODEL CONFIGURATION ---")
+    print("Checkpoint model_params:")
+    print(model_config.model_params)
+
+    #print("\nTemporal analysis kwargs:")
+    #print(kwargs)
+
+    print("\nNetwork type:")
+    print(model_config.network_type)
 
     DMClass = import_symbol(cfg["datamodule_class"])
     dm = DMClass(
@@ -179,6 +194,7 @@ def main():
 
     ModelClass = import_symbol(cfg["backbone_class"])
     model = ModelClass(config=model_config, **kwargs)
+
     prefix = restore_backbone(model, checkpoint["state_dict"], cfg.get("checkpoint_prefix"))
     model.to(device).eval()
     print(f"Loaded {cfg['ckpt']} | prefix={prefix!r} | device={device}")
@@ -187,6 +203,7 @@ def main():
           "(may differ from backbone's n_steps)")
 
     # analyze_loader performs batch-by-batch forward(model(images, return_trace=True)).
+
     results = analyze_loader(
         model, dm.test_dataloader(), device=device,
         temperature=float(cfg.get("temperature", 1.0)),
@@ -204,7 +221,7 @@ def main():
     print("\nMean per timestep:\n", results.groupby("step")[[
         "attention_entropy_instant", "attention_entropy_cumulative",
         "prediction_entropy", "confidence", "correct", "silent_output"
-    ]].mean().round(4).to_string())
+    ]].mean().round(10).to_string())
     print("\nCorrelations:\n", correlations.to_string(index=False))
     print("\nSaved results to:", output_dir)
 

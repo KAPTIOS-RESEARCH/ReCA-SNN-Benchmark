@@ -29,6 +29,7 @@ from typing import Iterable
 import torch
 import pandas as pd
 
+pd.set_option("display.float_format", "{:.10f}".format)
 
 def _normalized_entropy(probs: torch.Tensor) -> torch.Tensor:
     """Shannon entropy along the last axis, normalized to [0, 1]."""
@@ -38,18 +39,13 @@ def _normalized_entropy(probs: torch.Tensor) -> torch.Tensor:
     p = probs.float()
     return -(p * p.clamp_min(1e-12).log()).sum(dim=-1) / math.log(k)
 
-
+"""
 def metrics_from_trace(
     trace: dict[str, torch.Tensor],
     *,
     temperature: float = 1.0,
 ) -> dict[str, torch.Tensor]:
-    """Compute per-time, per-sample [T, B] measurements on GPU/CPU.
 
-    Attention concentration is averaged over the D query-feature rows.
-    Cumulative attention is the *mean of normalized attention distributions*,
-    not the softmax of summed raw logits.
-    """
     if temperature <= 0:
         raise ValueError("temperature must be strictly positive")
 
@@ -91,6 +87,39 @@ def metrics_from_trace(
         "silent_output": is_silent,
         "probabilities": probabilities,
     }
+"""
+
+
+def metrics_from_trace(
+    trace: dict[str, torch.Tensor],
+    *,
+    temperature: float = 1.0,
+) -> dict[str, torch.Tensor]:
+    """Compute instantaneous and cumulative attention entropy [T, B]."""
+
+    attn = trace["attention"].float()  # [T, B, D, D]
+
+    if attn.ndim != 4:
+        raise ValueError("Expected attention [T, B, D, D]")
+
+    T = attn.shape[0]
+
+    times = torch.arange(
+        1, T + 1,
+        device=attn.device,
+        dtype=attn.dtype,
+    )
+
+    mean_attn = attn.cumsum(dim=0) / times[:, None, None, None]
+
+    return {
+        "attention_entropy_instant": (
+            _normalized_entropy(attn).mean(dim=-1)
+        ),
+        "attention_entropy_cumulative": (
+            _normalized_entropy(mean_attn).mean(dim=-1)
+        ),
+    }
 
 
 def _labels_to_index(labels: torch.Tensor) -> torch.Tensor:
@@ -116,6 +145,8 @@ def analyze_loader(
     if device is None:
         device = next(model.parameters()).device
     device = torch.device(device)
+
+
     model.to(device)
     model.eval()
 
@@ -129,7 +160,27 @@ def analyze_loader(
             images = images.to(device)
             labels = _labels_to_index(labels).to(device)
 
-            _, _, _, trace = model(images, return_trace=True)
+            A, B, C, trace = model(images, return_trace=True)
+            #print(A.shape, B.shape, C.shape)
+            #print(trace["attention"].shape, trace["output_spikes"].shape)
+
+
+            spikes = trace["output_spikes"]
+
+            print("------------------------------")
+            print("A equals mean spikes:",
+                  torch.allclose(A, spikes.mean(dim=0)))
+
+            print("Fraction silent:",
+                  (A.sum(dim=-1) == 0).float().mean().item())
+
+            print("Mean firing rate:",
+                  A.mean().item())
+
+            print("Maximum firing rate:",
+                  A.max().item())
+            print("------------------------------")
+
             metrics = metrics_from_trace(trace, temperature=temperature)
             true_label = labels.cpu().tolist()
             probs = metrics["probabilities"]
