@@ -8,7 +8,7 @@ init_args:
     pool_type: max_pooling
     network_type: ann #snn 
     
-  prediction_strategy: argmax # auto
+  prediction_strategy: voting  #argmax # auto
   criterion:
     class_path: torch.nn.CrossEntropyLoss
     init_args:
