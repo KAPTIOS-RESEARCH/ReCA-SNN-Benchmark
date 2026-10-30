@@ -79,13 +79,8 @@ class CrossAttention(nn.Module):
 
         self.output_proj = nn.Linear(
             attention_dim,
-            attention_dim,
+            output_dim,
         )
-        self.output_proj_2 = nn.Linear(
-                    attention_dim,
-                    output_dim,
-                )
-        
 
         self.dropout = nn.Dropout(dropout)
 
@@ -116,8 +111,7 @@ class CrossAttention(nn.Module):
             v,
         ).squeeze(-1)
 
-        attended = self.output_proj(attended)
-        return self.output_proj_2(attended)
+        return self.output_proj(attended)
 
 @BACKBONE_REGISTRY.register("via_rcsnn_light")
 class ViARCSNN_pos(BaseModel):

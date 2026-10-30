@@ -6,9 +6,9 @@ init_args:
     conv_type: standard
     norm_type: batch
     pool_type: max_pooling
-    network_type: ann #snn 
+    network_type: snn #snn 
     
-  prediction_strategy: argmax  #argmax # auto
+  prediction_strategy: voting  #argmax # auto
   criterion:
     class_path: torch.nn.CrossEntropyLoss
     init_args:
