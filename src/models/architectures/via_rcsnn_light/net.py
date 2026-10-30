@@ -79,7 +79,7 @@ class CrossAttention(nn.Module):
 
         self.output_proj = nn.Linear(
             attention_dim,
-            output_dim,
+            attention_dim,
         )
 
         self.dropout = nn.Dropout(dropout)
