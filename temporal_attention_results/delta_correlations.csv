@@ -1,4 +1,4 @@
-transition,n_spearman_dHatt_dHpop,spearman_dHatt_dHpop,n_spearman_dHatt_dConcentration,spearman_dHatt_dConcentration
-1 -> 2,26,-0.6583063683,26,0.6583063683
-2 -> 3,31,-0.2718229421,31,0.2653927220
-3 -> 4,34,-0.3295302237,34,0.3229560547
+transition,n,spearman_dHatt_dHpred,spearman_dHatt_dConfidence
+1 -> 2,156,0.1697034501,-0.1697034501
+2 -> 3,156,0.2409763666,-0.2410337898
+3 -> 4,156,0.2785615565,-0.2785615565

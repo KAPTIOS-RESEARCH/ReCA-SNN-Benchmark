@@ -384,7 +384,7 @@ def analyze_loader(
             voting_pred = votes.argmax(dim=1)
 
             print("Original argmax distribution:")
-            print(torch.bincount(original_pred, minlength=256))
+            print(torch.bincount(original_pred))
 
             print("Original argmax accuracy:")
             print((original_pred == labels).float().mean().item())

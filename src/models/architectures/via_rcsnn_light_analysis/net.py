@@ -113,7 +113,7 @@ class CrossAttention(nn.Module):
 
 
         if return_attention:
-            return output, attention_probs
+            return self.output_proj(output), attention_probs
 
         return self.output_proj(output)
 
@@ -276,7 +276,7 @@ class ViARCSNN_pos(BaseModel):
             query_dim=n_hidden_RNN,  # 500
             key_dim=n_hidden,  # 1000
             attention_dim=256,  # 128
-            output_dim=attention_output_dim,
+            output_dim= self.n_output,
         )
         self.Leaky_out = snn.Leaky(
             beta=beta,

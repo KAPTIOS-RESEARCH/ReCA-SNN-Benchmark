@@ -295,14 +295,59 @@ class ClassificationTask(L.LightningModule):
         self._log_avg_activity("val", avg_activity)
         return loss
 
-    def on_fit_start(self):
+    """def on_fit_start(self):
         if not self.test_every_epoch:
             return
         datamodule = self.trainer.datamodule
         if datamodule is None:
             raise ValueError("test_every_epoch needs a datamodule providing test_dataloader()")
         datamodule.setup("test")
+        self._epoch_test_loader = datamodule.test_dataloader()"""
+
+    """   def on_fit_start(self):
+        self._fit_started_at = time.perf_counter()
+
+        # Keep your existing test-loader initialization below.
+        if not self.test_every_epoch:
+            return
+
+        datamodule = self.trainer.datamodule
+        if datamodule is None:
+            raise ValueError("test_every_epoch needs a datamodule")
+
+        datamodule.setup("test")
+        self._epoch_test_loader = datamodule.test_dataloader()"""
+
+    def on_fit_start(self):
+        self._sync_device(self.device)
+        self._fit_started_at = time.perf_counter()
+
+        if not self.test_every_epoch:
+            return
+
+        datamodule = self.trainer.datamodule
+        if datamodule is None:
+            raise ValueError(
+                "test_every_epoch needs a datamodule providing test_dataloader()"
+            )
+
+        datamodule.setup("test")
         self._epoch_test_loader = datamodule.test_dataloader()
+
+    def on_fit_end(self):
+        self._sync_device(self.device)
+
+        elapsed = time.perf_counter() - self._fit_started_at
+
+        if self.trainer.is_global_zero:
+            self.logger.experiment.log_metric(
+                run_id=self.logger.run_id,
+                key="fit_total_time_seconds",
+                value=elapsed,
+                step=self.current_epoch + 1,
+            )
+
+        self._fit_started_at = None
 
     def on_validation_epoch_end(self):
         plot = self._plot_this_val_epoch()
