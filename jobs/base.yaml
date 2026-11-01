@@ -1,7 +1,7 @@
 config: ./config/tasks/classification/train.yaml
 
 defaults:
-  trainer.max_epochs: 40 #300
+  trainer.max_epochs: 300 #300
   data: ./config/tasks/classification/medmnist/dataset.yaml
   data.init_args.size: 224
   data.init_args.mmap_mode: r
@@ -16,12 +16,13 @@ experiments:
   - name: ${model}_${dataset}_224_${network}_s${seed}
     run_group: ${model}_${pipeline_timestamp}
     matrix:
-      model: [e_spikeformer5m, resnet18, mobilenet, via_rcsnn_light] #e_spikeformer5m via_rcsnn_light
+      model: [via_rcsnn_light] #e_spikeformer5m via_rcsnn_light e_spikeformer5m, resnet18, mobilenet, 
       dataset:
+        - breastmnist      
+        - pneumoniamnist
+        - organamnist
         - bloodmnist
-        #- breastmnist      
-        #- pneumoniamnist
-        #- organamnist
+        
         
         
       network: [ann] #ann
