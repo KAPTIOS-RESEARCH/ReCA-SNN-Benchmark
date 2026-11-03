@@ -46,7 +46,7 @@ class espikeformer5M(BaseModel):
         config: ModelConfig,
         image_size=None,
         timesteps=4,
-        preserve_rgb_input=True,
+        preserve_rgb_input=False,
     ):
         super().__init__(config.checkpoint_path)
 
