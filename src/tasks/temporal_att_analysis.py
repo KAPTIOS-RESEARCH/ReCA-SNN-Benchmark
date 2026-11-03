@@ -298,11 +298,53 @@ def analyze_loader(
             images = images.to(device)
             labels = labels_to_index(raw_labels).to(device)
 
-            A, _, _, trace = model(images, return_trace=True)
+            A, _, _, trace = model(images, return_trace=True, disable_horn=True)
 
             print("-"*50)
             print("A dimension:::",A.shape)  # [B, 2]
             print("trace dimension:::", trace["output_spikes"].shape)  # [4, B, 2]
+
+            model.eval()
+
+            with torch.inference_mode():
+                normal, _, _, trace_normal = model(
+                    images,
+                    return_trace=True,
+                    disable_horn=False,
+                )
+
+                ablated, _, _, trace_ablated = model(
+                    images,
+                    return_trace=True,
+                    disable_horn=True,
+                )
+
+            print(
+                "Attention difference:",
+                (trace_normal["attention"] - trace_ablated["attention"])
+                .abs().mean().item()
+            )
+
+            print(
+                "Output difference:",
+                (normal - ablated).abs().mean().item()
+            )
+
+            print(
+                "Prediction agreement:",
+                (normal.argmax(1) == ablated.argmax(1))
+                .float().mean().item()
+            )
+
+            normal_correct = normal.argmax(1) == labels
+            ablated_correct = ablated.argmax(1) == labels
+
+            print("Correct only with HORN:",
+                  (normal_correct & ~ablated_correct).sum().item())
+
+            print("Correct only without HORN:",
+                  (~normal_correct & ablated_correct).sum().item())
+
 
             spikes = trace["output_spikes"]  # [T, B, N]
             pop_metrics = population_metrics(spikes)
@@ -448,6 +490,229 @@ def analyze_loader(
     return df
 
 
+import math
+import torch
+
+from src.tasks.confidence_analysis import metrics_from_trace
+
+
+def compare_horn_ablation(
+    model,
+    test_loader,
+    device,
+    temperature=1.0,
+):
+    """
+    Compare original HORN-driven cross-attention with zeroed HORN queries.
+
+    Uses all test samples and reports temporal metrics at each timestep.
+    Delta = With HORN - Without HORN.
+    """
+    if temperature <= 0:
+        raise ValueError("temperature must be positive")
+
+    model.to(device).eval()
+
+    metrics = [
+        "attention_entropy_instant",
+        "attention_entropy_cumulative",
+        "prediction_entropy",
+        "confidence",
+        "accuracy",
+    ]
+
+    conditions = ["with_horn", "without_horn"]
+
+    metric_sums = {
+        condition: {metric: None for metric in metrics}
+        for condition in conditions
+    }
+
+    total = 0
+    same_predictions = 0
+    correct_with_horn = 0
+    correct_without_horn = 0
+    horn_only_correct = 0
+    no_horn_only_correct = 0
+
+    attention_diff = 0.0
+    output_diff = 0.0
+
+    with torch.inference_mode():
+        for batch in test_loader:
+            images, labels = batch[:2]
+
+            images = images.to(device)
+            labels = labels.reshape(-1).long().to(device)
+            B = labels.numel()
+
+            # Run both conditions on exactly the same images.
+            normal, _, _, trace_normal = model(
+                images,
+                return_trace=True,
+                disable_horn=False,
+            )
+
+            ablated, _, _, trace_ablated = model(
+                images,
+                return_trace=True,
+                disable_horn=True,
+            )
+
+            # Evaluate temporal metrics for both conditions.
+            for condition, trace in [
+                ("with_horn", trace_normal),
+                ("without_horn", trace_ablated),
+            ]:
+                attn_metrics = metrics_from_trace(trace)
+
+                spikes = trace["output_spikes"].float()  # [T, B, C]
+                T, batch_size, num_classes = spikes.shape
+
+                if batch_size != B:
+                    raise ValueError("Batch size mismatch")
+
+                if normal.shape[1] != num_classes:
+                    raise ValueError("Output neuron count mismatch")
+
+                steps = torch.arange(
+                    1, T + 1,
+                    device=spikes.device,
+                    dtype=spikes.dtype,
+                ).view(T, 1, 1)
+
+                # Cumulative firing rate at each timestep.
+                firing_rates = spikes.cumsum(dim=0) / steps
+
+                # Same class-level prediction rule as direct argmax.
+                predicted = firing_rates.argmax(dim=-1)  # [T, B]
+
+                # Confidence proxy from softmax of firing rates.
+                probabilities = torch.softmax(
+                    firing_rates / temperature,
+                    dim=-1,
+                )
+
+                confidence = probabilities.max(dim=-1).values
+
+                prediction_entropy = -(
+                    probabilities
+                    * probabilities.clamp_min(1e-12).log()
+                ).sum(dim=-1) / math.log(num_classes)
+
+                accuracy = (
+                    predicted == labels.unsqueeze(0)
+                ).float()
+
+                values = {
+                    "attention_entropy_instant":
+                        attn_metrics["attention_entropy_instant"],
+                    "attention_entropy_cumulative":
+                        attn_metrics["attention_entropy_cumulative"],
+                    "prediction_entropy": prediction_entropy,
+                    "confidence": confidence,
+                    "accuracy": accuracy,
+                }
+
+                for name, tensor in values.items():
+                    batch_sum = tensor.sum(dim=1).detach().cpu()
+
+                    if metric_sums[condition][name] is None:
+                        metric_sums[condition][name] = batch_sum
+                    else:
+                        metric_sums[condition][name] += batch_sum
+
+            # Final predictions from the normal model readout.
+            pred_normal = normal.argmax(dim=1)
+            pred_ablated = ablated.argmax(dim=1)
+
+            normal_correct = pred_normal == labels
+            ablated_correct = pred_ablated == labels
+
+            total += B
+            same_predictions += (
+                pred_normal == pred_ablated
+            ).sum().item()
+
+            correct_with_horn += normal_correct.sum().item()
+            correct_without_horn += ablated_correct.sum().item()
+
+            horn_only_correct += (
+                normal_correct & ~ablated_correct
+            ).sum().item()
+
+            no_horn_only_correct += (
+                ~normal_correct & ablated_correct
+            ).sum().item()
+
+            attention_diff += (
+                (trace_normal["attention"] -
+                 trace_ablated["attention"])
+                .abs().mean().item() * B
+            )
+
+            output_diff += (
+                (normal - ablated)
+                .abs().mean().item() * B
+            )
+
+    if total == 0:
+        raise ValueError("The test dataloader is empty")
+
+    # -------------------------------------------------------
+    # Final accuracy comparison
+    # -------------------------------------------------------
+    print("\n========== HORN ABLATION ==========")
+    print(f"Total samples: {total}")
+
+    print(f"ACC with HORN:    {correct_with_horn / total:.4f}")
+    print(f"ACC without HORN: {correct_without_horn / total:.4f}")
+    print(
+        f"ACC difference:   "
+        f"{(correct_with_horn - correct_without_horn) / total:+.4f}"
+    )
+
+    print(
+        f"Prediction agreement: "
+        f"{same_predictions / total:.4f}"
+    )
+
+    print(f"Correct only WITH HORN:    {horn_only_correct}")
+    print(f"Correct only WITHOUT HORN: {no_horn_only_correct}")
+
+    print(f"Mean attention difference: {attention_diff / total:.8f}")
+    print(f"Mean output difference:    {output_diff / total:.8f}")
+
+    # -------------------------------------------------------
+    # Temporal comparisons
+    # -------------------------------------------------------
+    print("\n========== TEMPORAL HORN COMPARISON ==========")
+    print("Difference = WITH HORN - WITHOUT HORN")
+
+    for metric in metrics:
+        with_horn = metric_sums["with_horn"][metric] / total
+        without_horn = metric_sums["without_horn"][metric] / total
+
+        print(f"\n{metric}:")
+        print(
+            f"{'Step':<8}"
+            f"{'With HORN':>15}"
+            f"{'Without HORN':>17}"
+            f"{'Difference':>15}"
+        )
+
+        for t in range(len(with_horn)):
+            difference = with_horn[t] - without_horn[t]
+
+            print(
+                f"{t + 1:<8}"
+                f"{with_horn[t].item():>15.6f}"
+                f"{without_horn[t].item():>17.6f}"
+                f"{difference.item():>+15.6f}"
+            )
+
+    print("\n============================================\n")
+
 # ------------------------------------------------------------
 # Main
 # ------------------------------------------------------------
@@ -527,6 +792,8 @@ def main():
     dm.prepare_data()
     dm.setup("test")
 
+
+
     if (
         dm.input_channels != model_config.in_channels
         or dm.num_classes != model_config.out_channels
@@ -566,6 +833,7 @@ def main():
     ModelClass = import_symbol(cfg["backbone_class"])
     model = ModelClass(config=model_config, **kwargs)
 
+
     prefix = restore_backbone(
         model,
         checkpoint["state_dict"],
@@ -585,6 +853,12 @@ def main():
     # --------------------------------------------------------
     # Analysis
     # --------------------------------------------------------
+
+    compare_horn_ablation(
+        model=model,
+        test_loader=dm.test_dataloader(),
+        device=device,
+    )
 
     results = analyze_loader(
         model,

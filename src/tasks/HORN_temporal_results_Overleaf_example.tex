@@ -1,0 +1,36 @@
+\begin{table*}[t]
+\centering
+\caption{Temporal effect of HORN-query ablation on BreastMNIST (same trained checkpoint and test images). Values are test-set means. Differences are With HORN minus Without HORN; accuracy is expressed as a percentage, with differences in percentage points.}
+\label{tab:horn_temporal_ablation}
+\small
+\begin{tabular}{llrrr}
+\toprule
+Metric & Step & With HORN & Without HORN & $\Delta$ \\
+\midrule
+Attention entropy (instantaneous) & 1 & 0.96607 & 0.99999 & -0.03393 \\
+ & 2 & 0.94131 & 0.99999 & -0.05868 \\
+ & 3 & 0.94169 & 0.99999 & -0.05830 \\
+ & 4 & 0.94113 & 0.99999 & -0.05886 \\
+\addlinespace
+Attention entropy (cumulative) & 1 & 0.96607 & 0.99999 & -0.03393 \\
+ & 2 & 0.95667 & 0.99999 & -0.04333 \\
+ & 3 & 0.95241 & 0.99999 & -0.04758 \\
+ & 4 & 0.94994 & 0.99999 & -0.05005 \\
+\addlinespace
+Prediction entropy & 1 & 0.85431 & 0.85533 & -0.00103 \\
+ & 2 & 0.85066 & 0.85113 & -0.00047 \\
+ & 3 & 0.84857 & 0.84924 & -0.00067 \\
+ & 4 & 0.84760 & 0.84881 & -0.00121 \\
+\addlinespace
+Prediction confidence & 1 & 0.71032 & 0.70884 & +0.00148 \\
+ & 2 & 0.72053 & 0.72062 & -0.00009 \\
+ & 3 & 0.72325 & 0.72227 & +0.00098 \\
+ & 4 & 0.72378 & 0.72273 & +0.00105 \\
+\addlinespace
+Accuracy (\%) & 1 & 87.18 & 86.54 & +0.64 \\
+ & 2 & 87.82 & 86.54 & +1.28 \\
+ & 3 & 88.46 & 86.54 & +1.92 \\
+ & 4 & 88.46 & 86.54 & +1.92 \\
+\bottomrule
+\end{tabular}
+\end{table*}

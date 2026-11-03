@@ -289,9 +289,9 @@ class ViARCSNN_pos(BaseModel):
 
     def forward(
             self,
-            x: torch.Tensor, return_trace: bool = True,
-    ): #-> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+            x: torch.Tensor, return_trace: bool = True, disable_horn=True): #-> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
 
+        self.disable_horn = disable_horn
         if x.ndim != 4:
             raise ValueError(
                 f"Expected input with shape [B, C, H, W], "
@@ -345,13 +345,21 @@ class ViARCSNN_pos(BaseModel):
                 value=core_third
             ).squeeze(1)
             """
+            horn_query = (
+                torch.zeros_like(horn_spikes)
+                if self.disable_horn
+                else horn_spikes
+            )
+
             if return_trace:
+
                 attended, attention_probs = self.crossATT(
-                    query=horn_spikes,
+                    query=horn_query, #horn_spikes,
                     key=core_third,
                     value=core_third,
                     return_attention=True,
                 )
+
                 attention_trace.append(attention_probs)
             else:
                 attended = self.crossATT(

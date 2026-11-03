@@ -136,6 +136,7 @@ def analyze_loader(
     device: torch.device | str | None = None,
     temperature: float = 1.0,
     max_batches: int | None = None,
+    disable_horn=False,
 ) -> pd.DataFrame:
     """Run trained model on a held-out dataset; return scalar time-series metrics.
 
@@ -160,9 +161,13 @@ def analyze_loader(
             images = images.to(device)
             labels = _labels_to_index(labels).to(device)
 
-            A, B, C, trace = model(images, return_trace=True)
+            A, B, C, trace = model(images, return_trace=True, disable_horn=True)
             #print(A.shape, B.shape, C.shape)
             #print(trace["attention"].shape, trace["output_spikes"].shape)
+
+
+
+
 
 
             spikes = trace["output_spikes"]
