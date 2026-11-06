@@ -15,3 +15,4 @@ from . import via_rcsnn_p5_temporal_supervision
 from . import via_rcsnn_p6_multiscale_spatial
 from . import via_rcsnn_p7_lowrank_horn
 from . import via_rcsnn_p8_spatial_horn_attention
+from . import via_rcsnn_p9_horn_topdown_feedback
