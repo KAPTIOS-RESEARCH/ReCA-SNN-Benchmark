@@ -12,7 +12,7 @@ from src.models.architectures import BACKBONE_REGISTRY
 from src.models.architectures.via_rcsnn_p8_spatial_horn_attention.net import ViARCSNNBase
 
 
-@BACKBONE_REGISTRY.register("via_rcsnn_p4_learnable_dynamics")
+@BACKBONE_REGISTRY.register("via_rcsnn_p4_learnable_lif")
 class ViARCSNNP4LearnableDynamics(ViARCSNNBase):
     def __init__(self, config, **kwargs):
         super().__init__(config, learn_dynamics=True, **kwargs)

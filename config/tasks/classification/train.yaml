@@ -1,4 +1,4 @@
-seed_everything: 62
+seed_everything: 0 #62
 trainer: ${include:config/composition/trainers/base.yaml}
 model: ${include:config/tasks/classification/model.yaml}
 data: ${include:config/tasks/classification/medmnist/dataset.yaml}
