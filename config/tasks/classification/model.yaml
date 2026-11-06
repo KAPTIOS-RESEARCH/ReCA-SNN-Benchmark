@@ -1,21 +1,21 @@
 class_path: src.tasks.classification.ClassificationTask
 init_args:
   model_config:
-    architecture: via_rcsnn_light #via_rcsnn_light #e_spikeformer5m   #e_spikeformer5m
+    architecture: via_rcsnn_p8_spatial_horn_attention #via_rcsnn_light #e_spikeformer5m   #e_spikeformer5m
     dimensions: 2d
     conv_type: standard
     norm_type: batch
     pool_type: max_pooling
-    network_type: snn #snn 
+    network_type: ann #snn 
     
   prediction_strategy: argmax  #argmax # auto
   criterion:
     class_path: torch.nn.CrossEntropyLoss
     init_args:
       reduction: mean
-  snn_criterion:
+  snn_criterion: 
     class_path: src.tasks.classification.ConfigurableClassificationLoss
     init_args:
       loss_type: cross_entropy
-      #n_steps: 4
+      #n_steps: 6
       #regularization_weight: 0.0001 #1.0  0.001
