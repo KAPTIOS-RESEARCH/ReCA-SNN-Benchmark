@@ -21,12 +21,10 @@ experiments:
         - pneumoniamnist
         - breastmnist
         - organamnist
-        - bloodmnist
-        
-        
-        
-      network: [ann] #ann
-      seed: [2, 1,0] #, 1, 2
+        #- bloodmnist
+
+      network: [ann] #sn
+      seed: [2, 1,0] 
     overrides:
       - data.init_args.flag: ${dataset}
         seed_everything: ${seed}
