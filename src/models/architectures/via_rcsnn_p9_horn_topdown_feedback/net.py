@@ -24,7 +24,7 @@ from torch.nn import functional as F
 from snntorch import utils
 
 from src.models.architectures import BACKBONE_REGISTRY
-from src.models.architectures.via_rcsnn_p6_multiscale_spatial import ViARCSNNP6MultiScaleSpatial
+from src.models.architectures.via_rcsnn_p6_multiscale_spatial.net import ViARCSNNP6MultiScaleSpatial
 
 
 @BACKBONE_REGISTRY.register("via_rcsnn_p9_horn_topdown_feedback")
