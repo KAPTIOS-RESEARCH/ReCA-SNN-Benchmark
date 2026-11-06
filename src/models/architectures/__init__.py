@@ -16,3 +16,4 @@ from . import via_rcsnn_p6_multiscale_spatial
 from . import via_rcsnn_p7_lowrank_horn
 from . import via_rcsnn_p8_spatial_horn_attention
 from . import via_rcsnn_p9_horn_topdown_feedback
+from . import via_rcsnn_p10_original_horn_topdown
