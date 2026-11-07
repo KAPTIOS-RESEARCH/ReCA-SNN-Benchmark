@@ -5,7 +5,7 @@ defaults:
   data: ./config/tasks/classification/medmnist/dataset.yaml
   data.init_args.size: 224
   data.init_args.mmap_mode: r
-  data.init_args.download: True #bool
+  data.init_args.download: False #bool
   data.data_path: /datasets #/datasets #data/medmnist/ # /datasets #
   model.model_config.model_params: {}
   upload_models: true
@@ -16,7 +16,7 @@ experiments:
   - name: ${model}_${dataset}_224_${network}_s${seed}
     run_group: ${model}_${pipeline_timestamp}
     matrix:
-      model: [via_rcsnn_p10_original_horn_topdown] #via_rcsnn_p6_multiscale_spatial resnet18, mobilenet, e_spikeformer5m, via_rcsnn_light, resnet18, mobilenet, e_spikeformer5m , via_rcsnn_light,
+      model: [via_rcsnn_p10_original_horn_topdown] #via_rcsnn_p6_multiscale_spatial resnet18, mobilenet, e_spikeformer5m, via_rcsnn_light, resnet18, mobilenet, e_spikeformer5m , via_rcsnn_light, 
       dataset:      
         - pneumoniamnist
         - breastmnist
@@ -24,7 +24,7 @@ experiments:
         - bloodmnist
 
       network: [ann] #sn
-      seed: [2, 1,0] 
+      seed: [2] # 1,0 
     overrides:
       - data.init_args.flag: ${dataset}
         seed_everything: ${seed}
