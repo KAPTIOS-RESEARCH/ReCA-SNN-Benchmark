@@ -16,12 +16,12 @@ experiments:
   - name: ${model}_${dataset}_224_${network}_s${seed}
     run_group: ${model}_${pipeline_timestamp}
     matrix:
-      model: [via_rcsnn_light_regis, mobilenet, resnet18] #via_rcsnn_p6_multiscale_spatial resnet18, mobilenet, e_spikeformer5m, via_rcsnn_light, resnet18, mobilenet, e_spikeformer5m , via_rcsnn_light, 
+      model: [e_spikeformer5m] #via_rcsnn_p6_multiscale_spatial resnet18, mobilenet, e_spikeformer5m, via_rcsnn_light, resnet18, mobilenet, e_spikeformer5m , via_rcsnn_light, 
       dataset:      
-        #- pneumoniamnist
-        #- breastmnist
-        #- organamnist
-        - bloodmnist
+        - pneumoniamnist
+        - breastmnist
+        - organamnist
+        #- bloodmnist
 
       network: [ann] #sn
       seed: [0,1,2] # 1,0 
