@@ -19,3 +19,4 @@ from . import via_rcsnn_p9_horn_topdown_feedback
 from . import via_rcsnn_p10_original_horn_topdown
 
 from . import recasnn_hornoff
+from . import recasnn_crosshornoff
