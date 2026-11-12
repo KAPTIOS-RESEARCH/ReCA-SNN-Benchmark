@@ -88,7 +88,7 @@ class ViARCSNN_HornOptionalNoConv(BaseModel):
         n_output: int | None = None,
         hidden_dim: int | None = None,
         recurrent_dim: int | None = None,
-        spike_regularization: float | None = None,
+        spike_regularization: float | None = 0.01,
         recurrent_all_to_all: bool | None = None,
         horn_enabled: bool = False,
     ):
