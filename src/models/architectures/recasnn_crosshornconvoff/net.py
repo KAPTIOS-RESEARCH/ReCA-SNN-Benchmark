@@ -299,7 +299,16 @@ class ViARCSNN_HornOptionalNoConv(BaseModel):
             else:
                 # Direct feedforward classification from the Core-SNN.
                 # Neither HORN nor attention is executed.
-                attended = self.mlp_readout(core_third)
+                # HORN OFF: Spiking MLP
+                mlp_spk1 = self.mlp_readout[1](
+                    self.mlp_readout[0](core_third)
+                )
+
+                mlp_spk2 = self.mlp_readout[3](
+                    self.mlp_readout[2](mlp_spk1)
+                )
+
+                attended = self.mlp_readout[4](mlp_spk2)
 
             # Output spiking layer
             output_spike, output_mem = self.Leaky_out(attended)
@@ -313,11 +322,16 @@ class ViARCSNN_HornOptionalNoConv(BaseModel):
                 shared_features,
                 core_second,
                 core_third,
-                output_spike
+                output_spike,
             ]
 
             if self.horn_enabled:
                 current_spikes.append(horn_spikes)
+            else:
+                current_spikes.extend([
+                    mlp_spk1,
+                    mlp_spk2,
+                ])
 
             # Mean activity weighted by neuron count
             activity_t = (
