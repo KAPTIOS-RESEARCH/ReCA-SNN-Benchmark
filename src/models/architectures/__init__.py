@@ -20,3 +20,4 @@ from . import via_rcsnn_p10_original_horn_topdown
 
 from . import recasnn_hornoff
 from . import recasnn_crosshornoff
+from . import recasnn_crosshornconvoff
