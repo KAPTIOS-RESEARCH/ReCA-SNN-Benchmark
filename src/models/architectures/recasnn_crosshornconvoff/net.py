@@ -83,14 +83,14 @@ class ViARCSNN_HornOptionalNoConv(BaseModel):
         beta: float = 0.8,
         threshold: float = 0.5,
         cross_last: bool = True,
-        all_to_all: bool = False,
+        all_to_all: bool = True,
         lm_spk_num: float = 0.01, #0.01
         n_output: int | None = None,
         hidden_dim: int | None = None,
         recurrent_dim: int | None = None,
         spike_regularization: float | None = 0.01,
-        recurrent_all_to_all: bool | None = None,
-        horn_enabled: bool = False,
+        recurrent_all_to_all: bool | None = True,
+        horn_enabled: bool = True,
     ):
         super().__init__(config.checkpoint_path)
         if config.dimensions != DimensionType.TWO_D:
