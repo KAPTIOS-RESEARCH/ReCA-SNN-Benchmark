@@ -48,7 +48,7 @@ class CrossAttention(nn.Module):
         scores = torch.matmul(
             q,
             k.transpose(-2, -1),
-        ) / (self.attention_dim ** 0.5)
+        ) / 1 # (self.attention_dim ** 0.5)
 
         attention = F.softmax(
             scores,
