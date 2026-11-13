@@ -35,9 +35,9 @@ class CrossAttention(nn.Module):
 
         self.dropout = nn.Dropout(dropout)
 
-    def forward(self, query, key, value, query_projected=False):
+    def forward(self, query, key, value):
 
-        q = query if query_projected else self.q_proj(query)
+        q = self.q_proj(query)
         k = self.k_proj(key)    # [B, D]
         v = self.v_proj(value)  # [B, D]
 
@@ -66,7 +66,7 @@ class CrossAttention(nn.Module):
 
 @BACKBONE_REGISTRY.register("recasnn_crosshornconvoff")
 class ViARCSNN_HornOptionalNoConv(BaseModel):
-    """HORN ablation: learned feedforward query, unchanged core SNN and K/V."""
+    """Optional HORN + cross-attention versus parameter-matched MLP readout."""
 
     manages_spiking_dynamics = True
 
@@ -185,30 +185,39 @@ class ViARCSNN_HornOptionalNoConv(BaseModel):
             ),
         )
 
-        self.fcR = nn.Linear(1000, n_hidden_RNN)
-        self.Rleaky_1 = snn.RLeaky(
-            beta=beta,
-            linear_features=n_hidden_RNN if all_to_all else None,
-            output=True,
-            learn_threshold=False,
-            learn_beta=False,
-            all_to_all=all_to_all,
-        )
+        # Instantiate ONLY the active branch: inactive parameters are not counted.
+        # HORN-ON keeps the original recurrent query and cross-attention.
+        if self.horn_enabled:
+            self.fcR = nn.Linear(1000, n_hidden_RNN)
+            self.Rleaky_1 = snn.RLeaky(
+                beta=beta,
+                linear_features=n_hidden_RNN if all_to_all else None,
+                output=True,
+                learn_threshold=False,
+                learn_beta=False,
+                all_to_all=all_to_all,
+            )
+            self.crossATT = CrossAttention(
+                query_dim=n_hidden_RNN,
+                key_dim=n_hidden,
+                attention_dim=256,
+                output_dim=self.n_output,
+            )
+        else:
+            # NO HORN, NO cross-attention, NO query projection.
+            # Default: 1000 -> 1024 -> 358 -> C.
+            # Approximately matches the trainable parameters of
+            # fcR + all-to-all RLeaky + CrossAttention when
+            # n_hidden_RNN=500, n_hidden=1000, attention_dim=256.
+            # For C=11: ON = 1,394,595; OFF = 1,395,923 (delta 0.095%).
+            self.mlp_readout = nn.Sequential(
+                nn.Linear(n_hidden, 1024),
+                nn.ReLU(),
+                nn.Linear(1024, 358),
+                nn.ReLU(),
+                nn.Linear(358, self.n_output),
+            )
 
-        # Q_t^FF = W2 ReLU(W1 S_t^(1) + b1) + b2
-        # Default dimensions: 1000 -> 500 -> 256.
-        self.ff_query = nn.Sequential(
-            nn.Linear(1000, n_hidden_RNN),
-            nn.ReLU(),
-            nn.Linear(n_hidden_RNN, 256),
-        )
-
-        self.crossATT = CrossAttention(
-            query_dim=n_hidden_RNN,
-            key_dim=n_hidden,       # 1000; unchanged K/V projections
-            attention_dim=256,
-            output_dim=self.n_output,
-        )
         self.Leaky_out = snn.Leaky(
             beta=beta,
             threshold=threshold,
@@ -264,21 +273,18 @@ class ViARCSNN_HornOptionalNoConv(BaseModel):
                 )
             )
 
-            # HORN-OFF: query is a memoryless, learned feedforward mapping
-            # from the first core-SNN layer's spikes at the current step.
             if self.horn_enabled:
+                # Original recurrent HORN query and cross-attention.
                 horn_spikes, _ = self.Rleaky_1(self.fcR(shared_features))
-                query = horn_spikes
+                attended = self.crossATT(
+                    query=horn_spikes,
+                    key=core_third,
+                    value=core_third,
+                )
             else:
-                query = self.ff_query(shared_features)
-
-            # Cross-attention: K and V still come from the third SNN layer.
-            attended = self.crossATT(
-                query=query,
-                key=core_third,
-                value=core_third,
-                query_projected=not self.horn_enabled,
-            ).squeeze(1)
+                # Direct feedforward classification from the Core-SNN.
+                # Neither HORN nor attention is executed.
+                attended = self.mlp_readout(core_third)
 
             # Output spiking layer
             output_spike, output_mem = self.Leaky_out(attended)
