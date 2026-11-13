@@ -379,3 +379,7 @@ class ViARCSNN_HornOptionalNoConv(BaseModel):
         ).mean(dim=0)
 
         return membran_potential, reg_loss, average_activity
+    
+
+
+
