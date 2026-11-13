@@ -16,7 +16,7 @@ experiments:
   - name: ${model}_${dataset}_224_${network}_s${seed}
     run_group: ${model}_${pipeline_timestamp}
     matrix:
-      model: [recasnn_crosshorn_linearpatch] #recasnn_crosshornoff #via_rcsnn_p6_multiscale_spatial resnet18, mobilenet, e_spikeformer5m, via_rcsnn_light, resnet18, mobilenet, e_spikeformer5m , via_rcsnn_light, 
+      model: [recasnn_crosshorn_linearpatch] #recasnn_crosshornoff # resnet18, mobilenet, e_spikeformer5m, via_rcsnn_light, resnet18, mobilenet, e_spikeformer5m , via_rcsnn_light, 
       dataset:      
         #- pneumoniamnist
         #- breastmnist
