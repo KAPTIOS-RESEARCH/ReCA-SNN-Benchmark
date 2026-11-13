@@ -65,7 +65,7 @@ class CrossAttention(nn.Module):
         return self.output_proj(attended)
 
 @BACKBONE_REGISTRY.register("recasnn_crosshornconvoff")
-class ReCA_SNN_HornOptionalNoConv(BaseModel):
+class ViARCSNN_HornOptionalNoConv(BaseModel):
     """Optional HORN + cross-attention versus parameter-matched MLP readout."""
 
     manages_spiking_dynamics = True
@@ -84,11 +84,11 @@ class ReCA_SNN_HornOptionalNoConv(BaseModel):
         threshold: float = 0.5,
         cross_last: bool = True,
         all_to_all: bool = True,
-        lm_spk_num: float = 0.01, #0.01
+        lm_spk_num: float = 0.001, #0.01
         n_output: int | None = None,
         hidden_dim: int | None = None,
         recurrent_dim: int | None = None,
-        spike_regularization: float | None = 0.01,
+        spike_regularization: float | None = 0.001,
         recurrent_all_to_all: bool | None = True,
         horn_enabled: bool = True,
     ):
@@ -152,13 +152,13 @@ class ReCA_SNN_HornOptionalNoConv(BaseModel):
         )
 
         # Remove convolutional block; retain compact spatial pooling.
-        self.patch_pool = nn.AdaptiveMaxPool2d((4, 4))
+        self.patch_pool = nn.AdaptiveMaxPool2d((2, 2))
         #patch_features = self.num_patches * embed_dim
 
     
         self.layers = nn.Sequential(
             #nn.Linear(patch_features, 1000),
-            nn.Linear(embed_dim * 4 * 4, 1000), 
+            nn.Linear(embed_dim * 2 * 2, 1000), 
             snn.Leaky(
                 beta=beta,
                 threshold=threshold,
@@ -259,9 +259,7 @@ class ReCA_SNN_HornOptionalNoConv(BaseModel):
         x = self.patch_embed(x)
         
         x = self.patch_pool(x)
-        #x = x.flatten(1)
-
-        
+        x = x.flatten(1)
 
         # Initialization
         output_mems = []
@@ -305,7 +303,7 @@ class ReCA_SNN_HornOptionalNoConv(BaseModel):
             else:
                 # Direct feedforward classification from the Core-SNN.
                 # Neither HORN nor attention is executed.
-                # HORN OFF: Spiking MLP. 
+                # HORN OFF: Spiking MLP
                 mlp_spk1 = self.mlp_readout[1](
                     self.mlp_readout[0](core_third)
                 )
@@ -351,12 +349,12 @@ class ReCA_SNN_HornOptionalNoConv(BaseModel):
             # REGULARIZATION
             # ------------------------------------------
 
-            # 1. Penalize overall spiking activity. 
+            # 1. Penalize overall spiking activity
             activity_loss += activity_t
 
-            # 2. Penalize temporal changes in mean activity.
+            # 2. Penalize temporal changes in mean activity
             if previous_activity is not None:
-                temporal_loss += 0.0001 * torch.abs(
+                temporal_loss += 0.00001 * torch.abs(
                     activity_t - previous_activity
                 )
 
