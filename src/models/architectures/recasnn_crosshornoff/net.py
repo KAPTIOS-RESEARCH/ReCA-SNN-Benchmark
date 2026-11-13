@@ -85,10 +85,10 @@ class ViARCSNN_HornOff(BaseModel):
         threshold: float = 0.5,
         cross_last: bool = True,
         all_to_all: bool = False,
-        lm_spk_num: float = 0.01, #0.01
+        lm_spk_num: float = 0.001, #0.01
         n_output: int | None = None,
         hidden_dim: int | None = None,
-        recurrent_dim: int | None = None,
+        recurrent_dim: int | None = True,
         spike_regularization: float | None = None,
         recurrent_all_to_all: bool | None = None,
     ):

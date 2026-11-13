@@ -152,13 +152,13 @@ class ReCA_SNN_HornOptionalNoConv(BaseModel):
         )
 
         # Remove convolutional block; retain compact spatial pooling.
-        #self.patch_pool = nn.AdaptiveMaxPool2d((2, 2))
-        patch_features = self.num_patches * embed_dim
+        self.patch_pool = nn.AdaptiveMaxPool2d((4, 4))
+        #patch_features = self.num_patches * embed_dim
 
     
         self.layers = nn.Sequential(
-            nn.Linear(patch_features, 1000),
-            #nn.Linear(embed_dim * 2 * 2, 1000), 
+            #nn.Linear(patch_features, 1000),
+            nn.Linear(embed_dim * 4 * 4, 1000), 
             snn.Leaky(
                 beta=beta,
                 threshold=threshold,
@@ -258,8 +258,8 @@ class ReCA_SNN_HornOptionalNoConv(BaseModel):
 
         x = self.patch_embed(x)
         
-        #x = self.patch_pool(x)
-        x = x.flatten(1)
+        x = self.patch_pool(x)
+        #x = x.flatten(1)
 
         
 
