@@ -90,7 +90,7 @@ class ViARCSNN_HornOptionalNoConv(BaseModel):
         recurrent_dim: int | None = None,
         spike_regularization: float | None = 0.01,
         recurrent_all_to_all: bool | None = True,
-        horn_enabled: bool = True,
+        horn_enabled: bool = False,
     ):
         super().__init__(config.checkpoint_path)
         if config.dimensions != DimensionType.TWO_D:
@@ -212,9 +212,23 @@ class ViARCSNN_HornOptionalNoConv(BaseModel):
             # For C=11: ON = 1,394,595; OFF = 1,395,923 (delta 0.095%).
             self.mlp_readout = nn.Sequential(
                 nn.Linear(n_hidden, 1024),
-                nn.ReLU(),
+                snn.Leaky(
+                    beta=beta,
+                    threshold=threshold,
+                    init_hidden=True,
+                    output=False,
+                    learn_threshold=False,
+                    learn_beta=False,
+                ),
                 nn.Linear(1024, 358),
-                nn.ReLU(),
+                snn.Leaky(
+                    beta=beta,
+                    threshold=threshold,
+                    init_hidden=True,
+                    output=False,
+                    learn_threshold=False,
+                    learn_beta=False,
+                ),
                 nn.Linear(358, self.n_output),
             )
 
@@ -232,6 +246,7 @@ class ViARCSNN_HornOptionalNoConv(BaseModel):
         x: torch.Tensor,
     ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
 
+        utils.reset(self)
         if x.ndim != 4:
             raise ValueError(
                 f"Expected input with shape [B, C, H, W], "
@@ -254,7 +269,7 @@ class ViARCSNN_HornOptionalNoConv(BaseModel):
 
         shared_current = self.layers[0](x)
 
-        utils.reset(self)
+        
 
         for step in range(self.n_steps):
 
