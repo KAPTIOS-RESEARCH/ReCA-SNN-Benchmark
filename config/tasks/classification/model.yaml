@@ -1,7 +1,7 @@
 class_path: src.tasks.classification.ClassificationTask
 init_args:
   model_config:
-    architecture: via_rcsnn_light_horn_optional_no_conv #recasnn_hornoff #via_rcsnn_light_regis #9_horn_topdown_feedback #1_horn_threshold #2_membrane_query #via_rcsnn_p3_feature_gating #via_rcsnn_p4_learnable_lif #6_multiscale_spatial #via_rcsnn_p7_lowrank_horn #via_rcsnn_light #e_spikeformer5m   #e_spikeformer5m
+    architecture: recasnn_crosshorn_linearpatch #via_rcsnn_light_horn_optional_no_conv #recasnn_hornoff #via_rcsnn_light_regis #9_horn_topdown_feedback #1_horn_threshold #2_membrane_query #via_rcsnn_p3_feature_gating #via_rcsnn_p4_learnable_lif #6_multiscale_spatial #via_rcsnn_p7_lowrank_horn #via_rcsnn_light #e_spikeformer5m   #e_spikeformer5m
 
     dimensions: 2d
     conv_type: standard

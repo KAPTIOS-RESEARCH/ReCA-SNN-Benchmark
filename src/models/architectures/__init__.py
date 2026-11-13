@@ -23,4 +23,4 @@ from . import recasnn_crosshornoff
 from . import recasnn_crosshornconvoff
 from . import recasnn_reservoir
 from . import recasnn_spatial_horn
-from . import recass_crosshorn_linearpatch
+from . import recasnn_crosshorn_linearpatch
