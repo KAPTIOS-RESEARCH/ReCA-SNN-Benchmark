@@ -257,8 +257,11 @@ class ViARCSNN_HornOptionalNoConv(BaseModel):
             )
 
         x = self.patch_embed(x)
-        x = self.patch_pool(x)
+        
+        #x = self.patch_pool(x)
         x = x.flatten(1)
+
+        
 
         # Initialization
         output_mems = []
