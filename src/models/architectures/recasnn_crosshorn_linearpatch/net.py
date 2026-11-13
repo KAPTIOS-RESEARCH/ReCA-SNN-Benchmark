@@ -80,12 +80,12 @@ class ViARCSNN_HornOptionalNoConv(BaseModel):
         embed_dim: int = 64,
         n_hidden: int = 1000,
         n_hidden_RNN: int = 500,
-        n_steps: int = 5,
+        n_steps: int = 8,
         beta: float = 0.8,
         threshold: float = 0.5,
         cross_last: bool = True,
         all_to_all: bool = False,
-        lm_spk_num: float = 0.01, #0.01
+        lm_spk_num: float = 0.001, #0.01
         n_output: int | None = None,
         hidden_dim: int | None = None,
         recurrent_dim: int | None = None,
@@ -355,7 +355,7 @@ class ViARCSNN_HornOptionalNoConv(BaseModel):
 
             # 2. Penalize temporal changes in mean activity
             if previous_activity is not None:
-                temporal_loss += torch.abs(
+                temporal_loss += 0.00001 * torch.abs(
                     activity_t - previous_activity
                 )
 

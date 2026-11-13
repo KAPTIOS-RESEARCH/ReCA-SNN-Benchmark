@@ -84,13 +84,13 @@ class ViARCSNN_HornOptionalNoConv(BaseModel):
         threshold: float = 0.5,
         cross_last: bool = True,
         all_to_all: bool = True,
-        lm_spk_num: float = 0.01, #0.01
+        lm_spk_num: float = 0.001, #0.01
         n_output: int | None = None,
         hidden_dim: int | None = None,
         recurrent_dim: int | None = None,
-        spike_regularization: float | None = 0.01,
+        spike_regularization: float | None = 0.001,
         recurrent_all_to_all: bool | None = True,
-        horn_enabled: bool = False,
+        horn_enabled: bool = True,
     ):
         super().__init__(config.checkpoint_path)
         if config.dimensions != DimensionType.TWO_D:
@@ -152,10 +152,13 @@ class ViARCSNN_HornOptionalNoConv(BaseModel):
         )
 
         # Remove convolutional block; retain compact spatial pooling.
-        self.patch_pool = nn.AdaptiveMaxPool2d((2, 2))
+        #self.patch_pool = nn.AdaptiveMaxPool2d((2, 2))
+        patch_features = self.num_patches * embed_dim
 
+    
         self.layers = nn.Sequential(
-            nn.Linear(embed_dim * 2 * 2, 1000), 
+            nn.Linear(patch_features, 1000),
+            #nn.Linear(embed_dim * 2 * 2, 1000), 
             snn.Leaky(
                 beta=beta,
                 threshold=threshold,
@@ -350,7 +353,7 @@ class ViARCSNN_HornOptionalNoConv(BaseModel):
 
             # 2. Penalize temporal changes in mean activity
             if previous_activity is not None:
-                temporal_loss += torch.abs(
+                temporal_loss += 0.00001 * torch.abs(
                     activity_t - previous_activity
                 )
 
