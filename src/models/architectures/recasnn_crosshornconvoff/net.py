@@ -65,7 +65,7 @@ class CrossAttention(nn.Module):
         return self.output_proj(attended)
 
 @BACKBONE_REGISTRY.register("recasnn_crosshornconvoff")
-class ViARCSNN_HornOptionalNoConv(BaseModel):
+class ReCA_SNN_HornOptionalNoConv(BaseModel):
     """Optional HORN + cross-attention versus parameter-matched MLP readout."""
 
     manages_spiking_dynamics = True
@@ -305,7 +305,7 @@ class ViARCSNN_HornOptionalNoConv(BaseModel):
             else:
                 # Direct feedforward classification from the Core-SNN.
                 # Neither HORN nor attention is executed.
-                # HORN OFF: Spiking MLP
+                # HORN OFF: Spiking MLP. 
                 mlp_spk1 = self.mlp_readout[1](
                     self.mlp_readout[0](core_third)
                 )
@@ -351,10 +351,10 @@ class ViARCSNN_HornOptionalNoConv(BaseModel):
             # REGULARIZATION
             # ------------------------------------------
 
-            # 1. Penalize overall spiking activity
+            # 1. Penalize overall spiking activity. 
             activity_loss += activity_t
 
-            # 2. Penalize temporal changes in mean activity
+            # 2. Penalize temporal changes in mean activity.
             if previous_activity is not None:
                 temporal_loss += 0.0001 * torch.abs(
                     activity_t - previous_activity
