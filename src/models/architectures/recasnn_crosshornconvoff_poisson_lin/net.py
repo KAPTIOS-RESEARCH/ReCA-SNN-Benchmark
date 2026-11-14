@@ -90,7 +90,7 @@ class ViARCSNN_HornOptionalNoConv(BaseModel):
         recurrent_dim: int | None = None,
         spike_regularization: float | None = 0.001,
         recurrent_all_to_all: bool | None = True,
-        horn_enabled: bool = True,
+        horn_enabled: bool = False,
         poisson_encoding: bool = True,
     ):
         super().__init__(config.checkpoint_path)
