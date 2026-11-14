@@ -33,7 +33,7 @@ class MedMNISTSplit(Dataset):
         x = x.movedim(-1, 0) if self.rgb_input else x.unsqueeze(0)
         if self.as_rgb and x.shape[0] == 1:
             x = x.expand(3, *x.shape[1:])
-        return x, int(self.labels[index][0]) #(x - 0.5) / 0.5, int(self.labels[index][0])
+        return x, int(self.labels[index][0]) # (x - 0.5) / 0.5, int(self.labels[index][0])
 
 
 class MedMNISTDataModule(L.LightningDataModule):
