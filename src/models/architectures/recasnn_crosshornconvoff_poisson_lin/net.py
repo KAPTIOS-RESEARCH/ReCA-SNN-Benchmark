@@ -256,14 +256,22 @@ class ViARCSNN_HornOptionalNoConv(BaseModel):
             raise ValueError(
                 f"Expected input with shape [B, C, H, W], "
                 f"got {tuple(x.shape)}."
-            )
+            )   
+
 
         # Poisson rate encoding is applied to the raw image at every timestep.
         # Expected input intensities are in [0, 1]. A Bernoulli draw gives
         # one binary spike per pixel and timestep, without differentiating
         # through the random sampling operation. The patch embedding and
         # first Linear remain trainable because they follow the sampler.
+        
         if self.poisson_encoding:
+            print(
+                "Poisson input:",
+                "min =", x.min().item(),
+                "max =", x.max().item(),
+                "shape =", x.shape
+            )
             if not torch.is_floating_point(x):
                 x = x.float()
             if torch.any((x < 0) | (x > 1)):
