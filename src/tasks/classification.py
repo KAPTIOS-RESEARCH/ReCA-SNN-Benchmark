@@ -183,10 +183,9 @@ class ClassificationTask(L.LightningModule):
         self.model = build_model(model_config)
         #self.example_input_array = torch.randn(model_config.input_shape)
         self.example_input_array = torch.rand(model_config.input_shape)
-
         self.criterion = criterion or nn.CrossEntropyLoss()
         self.snn_criterion = snn_criterion
-
+        
         num_classes = model_config.out_channels
         self.num_classes = num_classes
 
