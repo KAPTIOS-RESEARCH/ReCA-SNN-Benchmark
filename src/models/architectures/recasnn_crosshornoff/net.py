@@ -24,8 +24,7 @@ class CrossAttention(nn.Module):
 
         self.attention_dim = attention_dim
 
-        # HORN-OFF: the feedforward query already has attention_dim features.
-        # No additional learnable query projection is applied here.
+        self.q_proj = nn.Linear(query_dim, attention_dim)
         self.k_proj = nn.Linear(key_dim, attention_dim)
         self.v_proj = nn.Linear(key_dim, attention_dim)
 
@@ -38,7 +37,7 @@ class CrossAttention(nn.Module):
 
     def forward(self, query, key, value):
 
-        q = query               # [B, 256] from the feedforward query MLP
+        q = self.q_proj(query)
         k = self.k_proj(key)    # [B, D]
         v = self.v_proj(value)  # [B, D]
 
@@ -49,7 +48,7 @@ class CrossAttention(nn.Module):
         scores = torch.matmul(
             q,
             k.transpose(-2, -1),
-        ) / (self.attention_dim ** 0.5)
+        ) / 1 # (self.attention_dim ** 0.5)
 
         attention = F.softmax(
             scores,
@@ -66,8 +65,8 @@ class CrossAttention(nn.Module):
         return self.output_proj(attended)
 
 @BACKBONE_REGISTRY.register("recasnn_crosshornoff")
-class ViARCSNN_HornOff(BaseModel):
-    """HORN ablation: learned feedforward query, unchanged core SNN and K/V."""
+class ViARCSNN_HornOptionalNoConv(BaseModel):
+    """Optional HORN + cross-attention versus parameter-matched MLP readout."""
 
     manages_spiking_dynamics = True
 
@@ -80,21 +79,22 @@ class ViARCSNN_HornOff(BaseModel):
         embed_dim: int = 64,
         n_hidden: int = 1000,
         n_hidden_RNN: int = 500,
-        n_steps: int = 5,
+        n_steps: int = 4,
         beta: float = 0.8,
         threshold: float = 0.5,
         cross_last: bool = True,
-        all_to_all: bool = False,
+        all_to_all: bool = True,
         lm_spk_num: float = 0.001, #0.01
         n_output: int | None = None,
         hidden_dim: int | None = None,
-        recurrent_dim: int | None = True,
-        spike_regularization: float | None = None,
-        recurrent_all_to_all: bool | None = None,
+        recurrent_dim: int | None = None,
+        spike_regularization: float | None = 0.001,
+        recurrent_all_to_all: bool | None = True,
+        horn_enabled: bool = True,
     ):
         super().__init__(config.checkpoint_path)
         if config.dimensions != DimensionType.TWO_D:
-            raise ValueError("via_rcsnn_light_horn_off supports only 2-D inputs.")
+            raise ValueError("recasnn_crosshornconvoff supports only 2-D inputs.")
 
         self.image_size = (
             config.input_shape[-1] if image_size is None else image_size
@@ -136,6 +136,7 @@ class ViARCSNN_HornOff(BaseModel):
         self.lm_spN = lm_spk_num
         self.spike_regularization = lm_spk_num
         self.cross_last = cross_last
+        self.horn_enabled = horn_enabled
 
         self.stride = int(patch_size * (1.0 - patch_overlap))
         if self.stride <= 0:
@@ -150,22 +151,20 @@ class ViARCSNN_HornOff(BaseModel):
             stride=self.stride,
         )
 
+        # Convolutional feature extraction after patch embedding.
         self.conv_block = nn.Sequential(
-            nn.Conv2d(embed_dim, 96, kernel_size=3, padding=1), #128
-            nn.BatchNorm2d(96),#128
+            nn.Conv2d(embed_dim, 96, kernel_size=3, padding=1),
+            nn.BatchNorm2d(96),
             nn.ReLU(),
-
             nn.MaxPool2d(kernel_size=2, stride=2),
-
-            nn.Conv2d(96, 192, kernel_size=3, padding=1),#128. 256
-            nn.BatchNorm2d(192), #256
+            nn.Conv2d(96, 192, kernel_size=3, padding=1),
+            nn.BatchNorm2d(192),
             nn.ReLU(),
-            nn.AdaptiveMaxPool2d((2, 2)) #4, 4
-            #SafeAdaptiveAvgPool2d((4, 4)),
+            nn.AdaptiveMaxPool2d((2, 2)),
         )
 
         self.layers = nn.Sequential(
-            nn.Linear(192 * 2 * 2, 1000),#256 * 4 *4 
+            nn.Linear(192 * 2 * 2, 1000),
             snn.Leaky(
                 beta=beta,
                 threshold=threshold,
@@ -195,20 +194,53 @@ class ViARCSNN_HornOff(BaseModel):
             ),
         )
 
-        # Q_t^FF = W2 ReLU(W1 S_t^(1) + b1) + b2
-        # Default dimensions: 1000 -> 500 -> 256.
-        self.ff_query = nn.Sequential(
-            nn.Linear(1000, n_hidden_RNN),
-            nn.ReLU(),
-            nn.Linear(n_hidden_RNN, 256),
-        )
+        # Instantiate ONLY the active branch: inactive parameters are not counted.
+        # HORN-ON keeps the original recurrent query and cross-attention.
+        if self.horn_enabled:
+            self.fcR = nn.Linear(1000, n_hidden_RNN)
+            self.Rleaky_1 = snn.RLeaky(
+                beta=beta,
+                linear_features=n_hidden_RNN if all_to_all else None,
+                output=True,
+                learn_threshold=False,
+                learn_beta=False,
+                all_to_all=all_to_all,
+            )
+            self.crossATT = CrossAttention(
+                query_dim=n_hidden_RNN,
+                key_dim=n_hidden,
+                attention_dim=256,
+                output_dim=self.n_output,
+            )
+        else:
+            # NO HORN, NO cross-attention, NO query projection.
+            # Default: 1000 -> 1024 -> 358 -> C.
+            # Approximately matches the trainable parameters of
+            # fcR + all-to-all RLeaky + CrossAttention when
+            # n_hidden_RNN=500, n_hidden=1000, attention_dim=256.
+            # For C=11: ON = 1,394,595; OFF = 1,395,923 (delta 0.095%).
+            self.mlp_readout = nn.Sequential(
+                nn.Linear(n_hidden, 1024),
+                snn.Leaky(
+                    beta=beta,
+                    threshold=threshold,
+                    init_hidden=True,
+                    output=False,
+                    learn_threshold=False,
+                    learn_beta=False,
+                ),
+                nn.Linear(1024, 358),
+                snn.Leaky(
+                    beta=beta,
+                    threshold=threshold,
+                    init_hidden=True,
+                    output=False,
+                    learn_threshold=False,
+                    learn_beta=False,
+                ),
+                nn.Linear(358, self.n_output),
+            )
 
-        self.crossATT = CrossAttention(
-            query_dim=256,
-            key_dim=n_hidden,       # 1000; unchanged K/V projections
-            attention_dim=256,
-            output_dim=self.n_output,
-        )
         self.Leaky_out = snn.Leaky(
             beta=beta,
             threshold=threshold,
@@ -223,6 +255,7 @@ class ViARCSNN_HornOff(BaseModel):
         x: torch.Tensor,
     ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
 
+        utils.reset(self)
         if x.ndim != 4:
             raise ValueError(
                 f"Expected input with shape [B, C, H, W], "
@@ -245,7 +278,7 @@ class ViARCSNN_HornOff(BaseModel):
 
         shared_current = self.layers[0](x)
 
-        utils.reset(self)
+        
 
         for step in range(self.n_steps):
 
@@ -264,16 +297,27 @@ class ViARCSNN_HornOff(BaseModel):
                 )
             )
 
-            # HORN-OFF: query is a memoryless, learned feedforward mapping
-            # from the first core-SNN layer's spikes at the current step.
-            query_ff = self.ff_query(shared_features)
+            if self.horn_enabled:
+                # Original recurrent HORN query and cross-attention.
+                horn_spikes, _ = self.Rleaky_1(self.fcR(shared_features))
+                attended = self.crossATT(
+                    query=horn_spikes,
+                    key=core_third,
+                    value=core_third,
+                )
+            else:
+                # Direct feedforward classification from the Core-SNN.
+                # Neither HORN nor attention is executed.
+                # HORN OFF: Spiking MLP
+                mlp_spk1 = self.mlp_readout[1](
+                    self.mlp_readout[0](core_third)
+                )
 
-            # Cross-attention: K and V still come from the third SNN layer.
-            attended = self.crossATT(
-                query=query_ff,
-                key=core_third,
-                value=core_third
-            ).squeeze(1)
+                mlp_spk2 = self.mlp_readout[3](
+                    self.mlp_readout[2](mlp_spk1)
+                )
+
+                attended = self.mlp_readout[4](mlp_spk2)
 
             # Output spiking layer
             output_spike, output_mem = self.Leaky_out(attended)
@@ -287,8 +331,16 @@ class ViARCSNN_HornOff(BaseModel):
                 shared_features,
                 core_second,
                 core_third,
-                output_spike
+                output_spike,
             ]
+
+            if self.horn_enabled:
+                current_spikes.append(horn_spikes)
+            else:
+                current_spikes.extend([
+                    mlp_spk1,
+                    mlp_spk2,
+                ])
 
             # Mean activity weighted by neuron count
             activity_t = (
@@ -307,7 +359,7 @@ class ViARCSNN_HornOff(BaseModel):
 
             # 2. Penalize temporal changes in mean activity
             if previous_activity is not None:
-                temporal_loss += torch.abs(
+                temporal_loss += 0.00001 * torch.abs(
                     activity_t - previous_activity
                 )
 
@@ -336,3 +388,7 @@ class ViARCSNN_HornOff(BaseModel):
         ).mean(dim=0)
 
         return membran_potential, reg_loss, average_activity
+    
+
+
+
