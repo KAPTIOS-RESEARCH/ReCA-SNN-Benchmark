@@ -37,7 +37,7 @@ class CrossAttention(nn.Module):
         return self.output_proj(torch.matmul(weights, v).squeeze(-1))
 
 
-@BACKBONE_REGISTRY.register("via_rcsnn_light_relu")
+@BACKBONE_REGISTRY.register("recann")
 class ViARCSNN_pos(BaseModel):
     """ANN/ReLU counterpart: same convolution, widths and cross-attention."""
 
