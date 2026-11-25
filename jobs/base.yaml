@@ -18,9 +18,9 @@ experiments:
     matrix:
       model: [recann] #recasnn_crosshornoff recasnn_crosshornconvoff recasnn_crosshornconvoff. recasnn_crosshornoff # resnet18, mobilenet, e_spikeformer5m, via_rcsnn_light,  mobilenet,
       dataset:      
-        #- pneumoniamnist
-        #- breastmnist
-        - organamnist
+        - pneumoniamnist
+        - breastmnist
+        #- organamnist
         #- bloodmnist
 
       network: [ann] #snn
