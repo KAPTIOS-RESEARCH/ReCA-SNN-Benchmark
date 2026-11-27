@@ -27,3 +27,4 @@ from . import recasnn_crosshorn_linearpatch
 from . import recasnn_crosshornconvoff_poisson_lin
 from . import recann
 from . import CNN_MLP
+from . import recasnn_crsshornoff2

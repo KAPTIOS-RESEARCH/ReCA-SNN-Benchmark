@@ -16,7 +16,7 @@ experiments:
   - name: ${model}_RELU_${dataset}_224_${network}_s${seed}
     run_group: ${model}_${pipeline_timestamp}
     matrix:
-      model: [CNN_MLP] #recasnn_crosshornoff recasnn_crosshornconvoff recasnn_crosshornconvoff. recasnn_crosshornoff # resnet18, mobilenet, e_spikeformer5m, via_rcsnn_light,  mobilenet,
+      model: [recasnn_crsshornoff2] #CNN_MLP recasnn_crosshornoff recasnn_crosshornconvoff recasnn_crosshornconvoff. recasnn_crosshornoff # resnet18, mobilenet, e_spikeformer5m, via_rcsnn_light,  mobilenet,
       dataset:      
         #- pneumoniamnist
         #- breastmnist
