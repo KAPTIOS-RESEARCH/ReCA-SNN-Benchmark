@@ -29,3 +29,4 @@ from . import recann
 from . import CNN_MLP
 from . import recasnn_crsshornoff2
 from . import recann_rec
+from . import recasnn_late_residual
