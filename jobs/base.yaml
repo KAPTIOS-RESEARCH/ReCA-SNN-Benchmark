@@ -21,7 +21,6 @@ experiments:
         #- breastmnist    
         - organamnist
         #- pneumoniamnist    
-        
         #- bloodmnist
 
       network: [ann] #snn
