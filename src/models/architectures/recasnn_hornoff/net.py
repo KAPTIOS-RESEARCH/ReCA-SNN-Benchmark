@@ -199,7 +199,15 @@ class ViARCSNN_HornOff(BaseModel):
         # Default dimensions: 1000 -> 500 -> 256.
         self.ff_query = nn.Sequential(
             nn.Linear(1000, n_hidden_RNN),
-            nn.ReLU(),
+            #nn.ReLU(),
+            snn.Leaky(
+                beta=beta,
+                threshold=threshold,
+                init_hidden=True,
+                output=False,
+                learn_threshold=False,
+                learn_beta=False,
+            ),
             nn.Linear(n_hidden_RNN, 256),
         )
 
