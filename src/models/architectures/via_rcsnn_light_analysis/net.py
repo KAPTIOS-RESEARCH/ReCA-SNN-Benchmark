@@ -24,40 +24,6 @@ from src.models.architectures.base import BaseModel
 from src.models.config import DimensionType, ModelConfig
 
 
-"""class CrossAttention(nn.Module):
-    def __init__(
-            self,
-            query_dim: int,
-            d_model: int,
-            output_dim: int,
-            dropout: float = 0.1,
-    ):
-        super().__init__()
-        self.d_model = d_model
-        self.q_proj = nn.Linear(query_dim, d_model)
-        self.k_proj = nn.Linear(d_model, d_model)
-        self.v_proj = nn.Linear(d_model, d_model)
-        self.output_proj = nn.Linear(d_model, output_dim)
-        self.dropout = nn.Dropout(dropout)
-
-    def forward(
-            self,
-            query: torch.Tensor,
-            key: torch.Tensor,
-            value: torch.Tensor,
-    ) -> torch.Tensor:
-        batch_size = query.size(0)
-        q = self.q_proj(query).view(batch_size, -1, self.d_model).transpose(1, 2)
-        k = self.k_proj(key).view(batch_size, -1, self.d_model).transpose(1, 2)
-        v = self.v_proj(value).view(batch_size, -1, self.d_model).transpose(1, 2)
-
-        attention = F.softmax(torch.matmul(q, k.transpose(-2, -1)), dim=-1)
-        attended = torch.matmul(attention, v)
-        attended = attended.transpose(1, 2).contiguous().view(
-            batch_size, -1, self.d_model
-        )
-        return self.output_proj(attended)
-"""
 
 class CrossAttention(nn.Module):
     def __init__(
@@ -98,12 +64,7 @@ class CrossAttention(nn.Module):
         ) / (self.attention_dim ** 0.5)
 
 
-        """attention = self.dropout(attention)
-
-        attended = torch.matmul(
-            attention,
-            v,
-        ).squeeze(-1)"""
+    
         # Keep normalized probabilities BEFORE dropout for valid entropy measurements.
         attention_probs = F.softmax(scores, dim=-1)  # [B, D, D]
         attention_used = self.dropout(attention_probs)
@@ -118,9 +79,9 @@ class CrossAttention(nn.Module):
         return self.output_proj(output)
 
 
-@BACKBONE_REGISTRY.register("via_rcsnn_light")
-class ViARCSNN_pos(BaseModel):
-    """Independent port of the earlier ViA-CRSNN implementation."""
+@BACKBONE_REGISTRY.register("recasnn_analysis")
+class RECASNN_analysis(BaseModel):
+    """Independent port of the earlier recasnn implementation."""
 
     manages_spiking_dynamics = True
 
@@ -147,7 +108,7 @@ class ViARCSNN_pos(BaseModel):
     ):
         super().__init__(config.checkpoint_path)
         if config.dimensions != DimensionType.TWO_D:
-            raise ValueError("via_rcsnn_old supports only 2-D inputs.")
+            raise ValueError("RECASNN_analysis supports only 2-D inputs.")
 
         self.image_size = (
             config.input_shape[-1] if image_size is None else image_size
@@ -202,13 +163,7 @@ class ViARCSNN_pos(BaseModel):
             kernel_size=patch_size,
             stride=self.stride,
         )
-        """self.pos_embed = nn.Parameter(
-            torch.zeros(1, self.num_patches, embed_dim)
-        )"""
-        """self.pos_embed = nn.Parameter(
-            torch.zeros(1, 256, 4, 4) #256
-        )"""
-        # nn.init.trunc_normal_(self.pos_embed, std=0.02)
+
 
         self.conv_block = nn.Sequential(
             nn.Conv2d(embed_dim, 96, kernel_size=3, padding=1),  # 128
@@ -221,7 +176,6 @@ class ViARCSNN_pos(BaseModel):
             nn.BatchNorm2d(192),  # 256
             nn.ReLU(),
             nn.AdaptiveMaxPool2d((2, 2))  # 4, 4
-            # SafeAdaptiveAvgPool2d((4, 4)),
         )
 
         self.layers = nn.Sequential(
@@ -266,12 +220,7 @@ class ViARCSNN_pos(BaseModel):
         )
 
         attention_output_dim = config.out_channels if cross_last else n_hidden
-        """self.crossATT = CrossAttention(
-            query_dim=n_hidden_RNN,
-            d_model=n_hidden,
 
-            output_dim=attention_output_dim,
-        )"""
         self.crossATT = CrossAttention(
             query_dim=n_hidden_RNN,  # 500
             key_dim=n_hidden,  # 1000

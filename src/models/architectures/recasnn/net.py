@@ -25,39 +25,6 @@ from src.models.architectures.base import BaseModel
 from src.models.config import DimensionType, ModelConfig
 
 
-class CrossAttention(nn.Module):
-    def __init__(
-        self,
-        query_dim: int,
-        d_model: int,
-        output_dim: int,
-        dropout: float = 0.1,
-    ):
-        super().__init__()
-        self.d_model = d_model
-        self.q_proj = nn.Linear(query_dim, d_model)
-        self.k_proj = nn.Linear(d_model, d_model)
-        self.v_proj = nn.Linear(d_model, d_model)
-        self.output_proj = nn.Linear(d_model, output_dim)
-        self.dropout = nn.Dropout(dropout)
-
-    def forward(
-        self,
-        query: torch.Tensor,
-        key: torch.Tensor,
-        value: torch.Tensor,
-    ) -> torch.Tensor:
-        batch_size = query.size(0)
-        q = self.q_proj(query).view(batch_size, -1, self.d_model).transpose(1, 2)
-        k = self.k_proj(key).view(batch_size, -1, self.d_model).transpose(1, 2)
-        v = self.v_proj(value).view(batch_size, -1, self.d_model).transpose(1, 2)
-
-        attention = F.softmax(torch.matmul(q, k.transpose(-2, -1)), dim=-1)
-        attended = torch.matmul(attention, v)
-        attended = attended.transpose(1, 2).contiguous().view(
-            batch_size, -1, self.d_model
-        )
-        return self.output_proj(attended)
 
 
 class CrossAttention(nn.Module):
@@ -113,9 +80,11 @@ class CrossAttention(nn.Module):
 
         return self.output_proj(attended)
 
-@BACKBONE_REGISTRY.register("via_rcsnn_light0")
-class ViARCSNN_pos(BaseModel):
-    """Independent port of the earlier ViA-CRSNN implementation."""
+
+
+@BACKBONE_REGISTRY.register("recasnn")
+class RecASNN(BaseModel):
+    """Independent port of the earlier RecASNN implementation."""
 
     manages_spiking_dynamics = True
 
@@ -133,7 +102,7 @@ class ViARCSNN_pos(BaseModel):
         threshold: float = 0.5,
         cross_last: bool = True,
         all_to_all: bool = False,
-        lm_spk_num: float = 0.001,
+        lm_spk_num: float = 0.01, #0.01
         n_output: int | None = None,
         hidden_dim: int | None = None,
         recurrent_dim: int | None = None,
@@ -142,7 +111,7 @@ class ViARCSNN_pos(BaseModel):
     ):
         super().__init__(config.checkpoint_path)
         if config.dimensions != DimensionType.TWO_D:
-            raise ValueError("via_rcsnn_old supports only 2-D inputs.")
+            raise ValueError("recasnn supports only 2-D inputs.")
 
         self.image_size = (
             config.input_shape[-1] if image_size is None else image_size
@@ -197,14 +166,7 @@ class ViARCSNN_pos(BaseModel):
             kernel_size=patch_size,
             stride=self.stride,
         )
-        """self.pos_embed = nn.Parameter(
-            torch.zeros(1, self.num_patches, embed_dim)
-        )"""
-        """self.pos_embed = nn.Parameter(
-            torch.zeros(1, 256, 4, 4) #256
-        )"""
-        #nn.init.trunc_normal_(self.pos_embed, std=0.02)
-
+      
         self.conv_block = nn.Sequential(
             nn.Conv2d(embed_dim, 96, kernel_size=3, padding=1), #128
             nn.BatchNorm2d(96),#128
@@ -261,17 +223,12 @@ class ViARCSNN_pos(BaseModel):
         )
 
         attention_output_dim = config.out_channels if cross_last else n_hidden
-        """self.crossATT = CrossAttention(
-            query_dim=n_hidden_RNN,
-            d_model=n_hidden,
-            
-            output_dim=attention_output_dim,
-        )"""
+  
         self.crossATT = CrossAttention(
             query_dim=n_hidden_RNN,  # 500
             key_dim=n_hidden,  # 1000
             attention_dim=256, # 128
-            output_dim=attention_output_dim,
+            output_dim=self.n_output, #attention_output_dim
         )
         self.Leaky_out = snn.Leaky(
             beta=beta,
@@ -286,72 +243,126 @@ class ViARCSNN_pos(BaseModel):
         self,
         x: torch.Tensor,
     ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+
         if x.ndim != 4:
-            raise ValueError(f"Expected input with shape [B, C, H, W], got {tuple(x.shape)}.")
+            raise ValueError(
+                f"Expected input with shape [B, C, H, W], "
+                f"got {tuple(x.shape)}."
+            )
 
         x = self.patch_embed(x)
-        x = self.conv_block(x) #.flatten(1)
-        x = x #+ self.pos_embed
+        x = self.conv_block(x)
         x = x.flatten(1)
 
-        #temporal_input = x.unsqueeze(0).expand(self.n_steps, -1, -1)
-
-        
+        # Initialization
         output_spikes = []
-        mean_spikes = x.new_zeros(())
-        reg_loss = x.new_zeros(())
+        output_mems = []
+
+        total_activity = x.new_zeros(())
+        activity_loss = x.new_zeros(())
+        temporal_loss = x.new_zeros(())
+
         previous_activity = None
 
-        shared_current=self.layers[0](x)
+
+        shared_current = self.layers[0](x)
 
         utils.reset(self)
 
         for step in range(self.n_steps):
-            #x_t = temporal_input[step]
-            #mean_spikes = mean_spikes + x_t.mean()
-            #shared_features =self.layers[1](self.layers[0](x_t))
+
+            # First spiking layer
             shared_features = self.layers[1](shared_current)
 
-            # The original network advances this shared LIF once for CoreSNN
-            # and a second time for the HORN input at every simulation step.
-            #core_first = self.layers[1](shared_features)
-            core_second = self.layers[3](self.layers[2](shared_features))
+            # Second spiking layer
+            core_second = self.layers[3](
+                self.layers[2](shared_features)
+            )
+
+            # Third spiking layer
             core_third = self.layers[6](
-                self.layers[5](self.layers[4](core_second))
-            )
-            mean_spikes = (
-                mean_spikes
-
-                + core_second.mean()
-                + core_third.mean()
+                self.layers[5](
+                    self.layers[4](core_second)
+                )
             )
 
-            #horn_shared = self.layers[1](shared_features)
-            horn_spikes, _ = self.Rleaky_1(self.fcR(shared_features))
-            mean_spikes = (
-                mean_spikes
-                + shared_features.mean()
-                + horn_spikes.mean()
+            # Recurrent HORN layer
+            horn_spikes, _ = self.Rleaky_1(
+                self.fcR(shared_features)
             )
 
+            # Cross-attention
             attended = self.crossATT(
                 query=horn_spikes,
                 key=core_third,
-                value=core_third,
+                value=core_third
             ).squeeze(1)
 
-            output_spike, _ = self.Leaky_out(attended)
-            mean_spikes = mean_spikes + output_spike.mean()
+            # Output spiking layer
+            output_spike, output_mem = self.Leaky_out(attended)
             output_spikes.append(output_spike)
+            output_mems.append(output_mem)
 
-            reg_loss = reg_loss + self.lm_spN * mean_spikes
+            # ------------------------------------------
+            # SPIKING ACTIVITY
+            # ------------------------------------------
+
+            current_spikes = [
+                shared_features,
+                core_second,
+                core_third,
+                horn_spikes,
+                output_spike
+            ]
+
+            # Mean activity weighted by neuron count
+            activity_t = (
+                sum(spk.sum() for spk in current_spikes)
+                / sum(spk.numel() for spk in current_spikes)
+            )
+
+            total_activity += activity_t
+
+            # ------------------------------------------
+            # REGULARIZATION
+            # ------------------------------------------
+
+            # 1. Penalize overall spiking activity
+            activity_loss += activity_t
+
+            # 2. Penalize temporal changes in mean activity
             if previous_activity is not None:
-                reg_loss = reg_loss + self.lm_spN * torch.abs(
-                    mean_spikes - previous_activity
+                temporal_loss += torch.abs(
+                    activity_t - previous_activity
                 )
-            previous_activity = mean_spikes
 
-        firing_rate = torch.stack(output_spikes, dim=0).mean(dim=0)
-        reg_loss = reg_loss / self.n_steps
-        average_activity = mean_spikes / (7 * self.n_steps)
-        return firing_rate, reg_loss, average_activity
+            previous_activity = activity_t
+
+        # ------------------------------------------
+        # FINAL OUTPUTS
+        # ------------------------------------------
+
+        # Mean firing activity across timesteps
+        average_activity = total_activity / self.n_steps
+
+        # Normalize each penalty by its number of observations
+        activity_loss = activity_loss / self.n_steps
+
+        if self.n_steps > 1:
+            temporal_loss = temporal_loss / (self.n_steps - 1)
+
+        # Combined regularization
+        reg_loss = self.lm_spN * (
+            activity_loss + temporal_loss
+        )
+
+        # Mean output spike rate for classification
+        firing_rate = torch.stack(
+            output_spikes, dim=0
+        ).mean(dim=0)
+
+        membran_potential = torch.stack(
+            output_mems, dim=0
+        ).mean(dim=0)
+
+        return membran_potential, reg_loss, average_activity

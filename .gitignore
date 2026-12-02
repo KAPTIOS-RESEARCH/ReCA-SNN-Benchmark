@@ -31,3 +31,7 @@ generated-pipeline.yml
 /mlruns
 .env.example
 .env.example
+
+
+src/models/architectures/old_architectures
+src/models/architectures/new_to_test

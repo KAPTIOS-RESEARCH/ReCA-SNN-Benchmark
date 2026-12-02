@@ -9,10 +9,10 @@ from src.models.architectures.base import BaseModel
 from src.models.config import DimensionType, ModelConfig
 
 
-@BACKBONE_REGISTRY.register("CNN_MLP")
-class ViARCSNN_ANN_MLP(BaseModel):
+@BACKBONE_REGISTRY.register("cnn_mlp")
+class CNN_MLP(BaseModel):
     """
-    Parameter-matched ANN-MLP counterpart of ReCA-SNN.
+    Parameter-matched CNN_MLP counterpart of ReCA-SNN.
 
     Identical patch embedding and convolutional backbone.
     LIF neurons are replaced by ReLU activations.

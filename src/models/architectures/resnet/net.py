@@ -7,6 +7,62 @@ from src.models.config import ModelConfig
 from src.models.architectures import BACKBONE_REGISTRY
 
 
+# =============================================================================
+# ResNet-18 / ResNet-34 (Residual Neural Network)
+# =============================================================================
+#
+# Based on the architecture introduced by He et al.:
+#
+# "Deep Residual Learning for Image Recognition"
+# IEEE Conference on Computer Vision and Pattern Recognition (CVPR), 2016.
+#
+# Authors: Kaiming He, Xiangyu Zhang, Shaoqing Ren, Jian Sun.
+#
+# Original paper:
+# https://arxiv.org/abs/1512.03385
+#
+# Original repository:
+# https://github.com/KaimingHe/deep-residual-networks
+#
+# PyTorch reference implementation (TorchVision):
+# https://github.com/pytorch/vision/blob/main/torchvision/models/resnet.py
+#
+# Architecture configuration:
+#   - ResNet-18: 8 basic residual blocks, distributed as [2, 2, 2, 2].
+#   - ResNet-34: 16 basic residual blocks, distributed as [3, 4, 6, 3].
+#   - Four residual stages with channel widths [64, 128, 256, 512].
+#   - Residual connections with identity or projection shortcuts.
+#   - Initial 7x7 convolution with stride 2.
+#   - 3x3 max pooling with stride 2.
+#   - Progressive spatial downsampling across residual stages.
+#   - Global average pooling.
+#   - Fully connected classification layer.
+#
+# Default configuration (ResNet-18):
+#   - Stage depths: (2, 2, 2, 2).
+#   - Channel widths: (64, 128, 256, 512).
+#   - Standard ImageNet-style convolutional stem.
+#   - small_input: False.
+#
+# Adaptations:
+#   - PyTorch-based implementation within the local training framework.
+#   - Modular implementation using custom layer and block registries.
+#   - Configurable input channels and number of output classes.
+#   - Configurable residual stage depths and channel widths.
+#   - Optional CIFAR-style stem for small input images
+#     (3x3 convolution with stride 1, without initial max pooling).
+#   - Weight initialization through the local initialization function.
+#
+# The default architectural configuration follows ResNet-18
+# described in Table 1 of the original publication.
+#
+# This implementation is an adaptation of the original architecture,
+# rather than an unmodified copy of the official source code.
+#
+# Credit for the original architecture belongs to He et al.
+# =============================================================================
+
+
 @BACKBONE_REGISTRY.register("resnet")
 @BACKBONE_REGISTRY.register("resnet18")
 class ResNet(BaseModel):

@@ -6,6 +6,62 @@ from src.models.layers.utils import LayerProvider
 from src.models.config import ModelConfig
 from src.models.architectures import BACKBONE_REGISTRY
 
+
+# =============================================================================
+# MobileNetV3 (Large and Small)
+# =============================================================================
+#
+# Based on the architecture introduced by Howard et al.:
+#
+# "Searching for MobileNetV3"
+# IEEE/CVF International Conference on Computer Vision (ICCV), 2019.
+#
+# Original paper:
+# https://arxiv.org/abs/1905.02244
+#
+# Original repository:
+# https://github.com/tensorflow/models/tree/master/research/slim/nets/mobilenet
+#
+# Original architecture source code:
+# https://github.com/tensorflow/models/blob/master/research/slim/nets/mobilenet/mobilenet_v3.py
+#
+# PyTorch reference implementation (TorchVision):
+# https://github.com/pytorch/vision/blob/main/torchvision/models/mobilenetv3.py
+#
+# Architecture configuration:
+#   - MobileNetV3-Large: 15 inverted residual blocks.
+#   - MobileNetV3-Small: 11 inverted residual blocks.
+#   - Depthwise separable convolutions.
+#   - Inverted residual connections.
+#   - Squeeze-and-Excitation (SE) modules.
+#   - ReLU and Hard-Swish activation functions.
+#   - Global average pooling.
+#   - Classifier hidden dimension: 1280 (Large), 1024 (Small).
+#
+# Default configuration:
+#   - Variant: MobileNetV3-Large
+#   - Width multiplier: 1.0
+#   - Classifier dropout: 0.2
+#   - Initial convolution stride: 2
+#
+# Adaptations:
+#   - PyTorch-based implementation within the local training framework.
+#   - Modular implementation using custom layer and block registries.
+#   - Configurable input channels and number of output classes.
+#   - Configurable width multiplier and classifier dropout.
+#   - Optional adjustment of the initial stride for small input images.
+#   - Weight initialization through the local initialization function.
+#
+# The architectural configurations follow Tables 1 and 2 of the
+# original publication.
+#
+# This implementation is an adaptation of the original architecture,
+# rather than an unmodified copy of the official source code.
+#
+# Credit for the original architecture belongs to Howard et al.
+# =============================================================================
+
+
 RE, HS = "auto_relu", "auto_swish"
 
 #: (in_c, kernel, exp_c, out_c, use_se, activation, stride) per inverted
