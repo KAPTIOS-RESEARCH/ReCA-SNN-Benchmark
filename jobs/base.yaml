@@ -18,13 +18,14 @@ experiments:
     matrix:
       model: [recasnn_hornoff] #resnet18 recasnn_late_residual recasnn_crsshornoff2 #CNN_MLP recasnn_crosshornoff recasnn_crosshornconvoff recasnn_crosshornconvoff. recasnn_crosshornoff # resnet18, mobilenet, e_spikeformer5m, via_rcsnn_light,  mobilenet,
       dataset:  
-        #- breastmnist    
         - organamnist
+        #- breastmnist    
+        
         #- pneumoniamnist    
         #- bloodmnist
 
       network: [ann] #snn
-      seed: [0,1,2] # 
+      seed: [0,1,2] 
     overrides:
       - data.init_args.flag: ${dataset}
         seed_everything: ${seed}
