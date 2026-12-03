@@ -66,7 +66,7 @@ class CrossAttention(nn.Module):
         return self.output_proj(attended)
 
 @BACKBONE_REGISTRY.register("recasnn_hornoff")
-class ViARCSNN_HornOff(BaseModel):
+class RECASNN_hornoff(BaseModel):
     """HORN ablation: learned feedforward query, unchanged core SNN and K/V."""
 
     manages_spiking_dynamics = True
@@ -94,7 +94,7 @@ class ViARCSNN_HornOff(BaseModel):
     ):
         super().__init__(config.checkpoint_path)
         if config.dimensions != DimensionType.TWO_D:
-            raise ValueError("via_rcsnn_light_horn_off supports only 2-D inputs.")
+            raise ValueError("RECASNN_hornoff supports only 2-D inputs.")
 
         self.image_size = (
             config.input_shape[-1] if image_size is None else image_size

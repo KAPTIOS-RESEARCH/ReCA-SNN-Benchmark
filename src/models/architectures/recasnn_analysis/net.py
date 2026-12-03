@@ -288,12 +288,7 @@ class RECASNN_analysis(BaseModel):
             )
 
             # Cross-attention
-            """attended = self.crossATT(
-                query=horn_spikes,
-                key=core_third,
-                value=core_third
-            ).squeeze(1)
-            """
+       
             horn_query = (
                 torch.zeros_like(horn_spikes)
                 if self.disable_horn
