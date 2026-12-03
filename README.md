@@ -38,7 +38,7 @@ curl -LsSf https://astral.sh/uv/install.sh | sh
 
 ```bash
 git clone <repository-url>
-cd via-rsnn-benchmark
+cd recasnn-benchmark
 uv venv
 source .venv/bin/activate
 uv sync              # uv sync --extra cuda  -> cupy backend for SNNs on GPU
