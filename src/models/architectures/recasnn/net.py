@@ -25,6 +25,81 @@ from src.models.architectures.base import BaseModel
 from src.models.config import DimensionType, ModelConfig
 
 
+# =============================================================================
+# ReCA-SNN (Recurrent Cross-Attention Spiking Neural Network)
+# =============================================================================
+#
+# Original hybrid spiking neural network architecture developed for
+# energy-efficient medical image classification.
+#
+# ReCA-SNN combines convolutional feature extraction, spiking neural
+# processing, and feature-wise cross-attention driven by a recurrent
+# query pathway referred to as HORN.
+#
+# Architecture overview:
+#   - Overlapping patch-based image embedding.
+#   - Convolutional feature extraction with ReLU activations.
+#   - Three fully connected spiking layers (core SNN).
+#   - Recurrent spiking pathway (HORN).
+#   - Feature-wise cross-attention between HORN and the core SNN.
+#   - Spiking classification layer.
+#   - Temporal integration of output membrane potentials.
+#
+# Default architecture configuration:
+#   - Patch size: 16 x 16.
+#   - Patch overlap parameter: 0.7.
+#   - Patch embedding dimension: 64.
+#   - Convolutional channels: [96, 192].
+#   - Adaptive max pooling: 2 x 2.
+#   - Core SNN hidden dimensions: [1000, 1000, 1000].
+#   - HORN hidden dimension: 500.
+#   - Cross-attention dimension: 256.
+#   - Core SNN dropout: 0.3.
+#   - Cross-attention dropout: 0.1.
+#
+# Recurrent cross-attention mechanism:
+#   - HORN receives spike outputs from the first core SNN layer.
+#   - HORN generates the Query representation at each simulation step.
+#   - The third core SNN layer provides the Key and Value representations.
+#   - Attention operates across latent feature dimensions rather than
+#     spatial image tokens.
+#   - The attention output is transmitted to the final spiking layer.
+#
+# Spiking dynamics:
+#   - Leaky integrate-and-fire (LIF) neurons in the core SNN.
+#   - Recurrent LIF neurons in the HORN pathway.
+#   - Explicit multi-step temporal processing.
+#   - Configurable membrane decay and firing threshold.
+#   - Neuronal states reset before each forward pass.
+#
+# Spike regularization:
+#   - Penalization of overall spiking activity.
+#   - Penalization of temporal fluctuations in mean spiking activity.
+#
+# Classification readout:
+#   - Mean output membrane potential across simulation steps.
+#
+# Forward outputs:
+#   - Mean output membrane potentials.
+#   - Spike regularization loss.
+#   - Average network firing activity.
+#
+# Implementation:
+#   - PyTorch for convolutional layers, linear projections,
+#     cross-attention, and tensor operations.
+#   - snnTorch for spiking neurons and neuronal state management.
+#   - Integration into the local training framework.
+#   - Configurable input channels, image size, number of classes,
+#     hidden dimensions, and simulation steps.
+#
+# Library references:
+#   PyTorch: https://github.com/pytorch/pytorch
+#   snnTorch: https://github.com/jeshraghian/snntorch
+#
+# ReCA-SNN is an original architecture and is not an adaptation
+# of an existing predefined network.
+# =============================================================================
+
 
 
 class CrossAttention(nn.Module):
