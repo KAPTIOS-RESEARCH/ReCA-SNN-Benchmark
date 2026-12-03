@@ -10,12 +10,15 @@ private
 pyproject.toml
 /datasets
 /data
+src/tasks/data
 /datasets/
 src/models/architectures/ge2mst
 
 .cometml-runs/
+src/models/architectures/old
+
 powermetrics_log.txt
-logs/
+src/tasks/arxiv
 .venv
 .python-version
 .pytest_cache
@@ -23,7 +26,7 @@ logs/
 private_folder
 output.log
 .vscode/
-*.ckpt
+#*.ckpt
 generated-pipeline.yml
 *.onnx
 .claude
@@ -35,3 +38,4 @@ generated-pipeline.yml
 
 src/models/architectures/old_architectures
 src/models/architectures/new_to_test
+/src/tasks/logs/horn_all_samples_all_repeats.csv

@@ -1,11 +1,18 @@
 # Save as config/parameters_confidence_analysis.yaml in your repository.
 # Run from the repo root: python run_temporal_attention.py
 
-ckpt: ./logs/model_viarcsnn_lastversion_BreastMNIST_s1.ckpt #./logs/model_viarcsnn_lastversion_BreastMNIST_s1.ckpt #./logs/model_2.ckpt
+ckpts: #null #./logs/CKTP/Breast_model_s0.ckpt
+  - ./logs/CKTP/model_organa_0.ckpt
+  - ./logs/CKTP/model_organa_1.ckpt
+  - ./logs/CKTP/model_organa_2.ckpt
+  #- ./logs/CKTP/Breast_model_s0.ckpt
+  #- ./CKTP/Breast_model_s1.ckpt
+  #- ./logs/CKTP/Breast_model_s2.ckpt
+#Breast_model_s1.ckpt #./logs/model_viarcsnn_lastversion_BreastMNIST_s1.ckpt #./logs/model_viarcsnn_lastversion_BreastMNIST_s1.ckpt #./logs/model_2.ckpt
 datamodule_class: src.data.medmnist.datamodule:MedMNISTDataModule
 backbone_class: src.models.architectures.via_rcsnn_light_analysis.net:ViARCSNN_pos
 
-dataset: breastmnist
+dataset: organamnist
 size: 224
 data_path: data/medmnist
 batch_size: 64

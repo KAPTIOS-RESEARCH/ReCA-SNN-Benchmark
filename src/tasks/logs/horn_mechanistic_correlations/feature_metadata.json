@@ -1,0 +1,47 @@
+[
+  {
+    "seed": "s0",
+    "spike_source": "module:Rleaky_1",
+    "query_equals_spikes": true,
+    "key_equals_value": true,
+    "dimensions": {
+      "query": 500,
+      "key": 1000,
+      "value": 1000,
+      "projected_query": 256,
+      "spikes": 500
+    },
+    "query_projection_module": "crossATT.q_proj",
+    "baseline_prediction_mismatches": 0
+  },
+  {
+    "seed": "s1",
+    "spike_source": "module:Rleaky_1",
+    "query_equals_spikes": true,
+    "key_equals_value": true,
+    "dimensions": {
+      "query": 500,
+      "key": 1000,
+      "value": 1000,
+      "projected_query": 256,
+      "spikes": 500
+    },
+    "query_projection_module": "crossATT.q_proj",
+    "baseline_prediction_mismatches": 0
+  },
+  {
+    "seed": "s2",
+    "spike_source": "module:Rleaky_1",
+    "query_equals_spikes": true,
+    "key_equals_value": true,
+    "dimensions": {
+      "query": 500,
+      "key": 1000,
+      "value": 1000,
+      "projected_query": 256,
+      "spikes": 500
+    },
+    "query_projection_module": "crossATT.q_proj",
+    "baseline_prediction_mismatches": 0
+  }
+]
