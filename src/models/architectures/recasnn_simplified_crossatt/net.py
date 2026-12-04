@@ -1,9 +1,31 @@
 
-from pydantic import BaseModel
+from __future__ import annotations
+
+from typing import Sequence
+from src.models.architectures.base import BaseModel, init_weights
+from src.models.layers import BLOCK_REGISTRY, POOL_REGISTRY
+from src.models.layers.pooling import SafeAdaptiveAvgPool2d
+from src.models.layers.utils import LayerProvider
+from src.models.config import ModelConfig
+from src.models.architectures import BACKBONE_REGISTRY
+
 import torch
 import torch.nn as nn
+import torch.nn.functional as F
+from spikingjelly.activation_based import functional
+import snntorch as snn
+from snntorch import utils
+import torch
+import torch.nn.functional as F
 
 from src.models.architectures import BACKBONE_REGISTRY
+from src.models.architectures.base import init_weights, BaseModel
+
+
+from src.models.architectures.base import BaseModel
+from src.models.config import DimensionType, ModelConfig
+
+#from pydantic import BaseModel
 
 
 class CrossAttention(nn.Module):
