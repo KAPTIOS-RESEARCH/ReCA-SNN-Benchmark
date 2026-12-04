@@ -39,3 +39,4 @@ generated-pipeline.yml
 src/models/architectures/old_architectures
 src/models/architectures/new_to_test
 /src/tasks/logs/horn_all_samples_all_repeats.csv
+*.npz
