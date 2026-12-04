@@ -3,7 +3,7 @@ from pydantic import BaseModel
 import torch
 import torch.nn as nn
 
-from models.architectures.old_architectures import BACKBONE_REGISTRY
+from src.models.architectures import BACKBONE_REGISTRY
 
 
 class CrossAttention(nn.Module):
