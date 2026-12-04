@@ -3,7 +3,7 @@ from src.models.registry import Registry
 BACKBONE_REGISTRY = Registry("backbone")
 
 # Benchmark study
-from . import resnet, mobilenet, espikeformer5m, recasnn
+from . import resnet, mobilenet, espikeformer5m, recasnn, recasnn_simplified_crossatt
 
 # Ablation study
 from . import cnn_smlp
