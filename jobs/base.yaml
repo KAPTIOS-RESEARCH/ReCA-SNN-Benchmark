@@ -5,7 +5,7 @@ defaults:
   data: ./config/tasks/classification/medmnist/dataset.yaml
   data.init_args.size: 224
   data.init_args.mmap_mode: r
-  data.init_args.download: False #bool
+  data.init_args.download: true #bool
   data.data_path: data/medmnist/ #/datasets #data/medmnist/ # /datasets #
   model.model_config.model_params: {}
   upload_models: true
