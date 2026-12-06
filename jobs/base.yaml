@@ -21,9 +21,9 @@ experiments:
         - organamnist
         - breastmnist
         - pneumoniamnist
-        #- bloodmnist
+        # - bloodmnist
 
-      network: [ann] #snn
+      network: [ann] #snn. 
       seed: [0,1,2]
     overrides:
       - data.init_args.flag: ${dataset}
