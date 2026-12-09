@@ -18,10 +18,10 @@ experiments:
     matrix:
       model: [mobilenet] #recasnn_t2 resnet18 recasnn_late_residual recasnn_crsshornoff2 #CNN_MLP recasnn_crosshornoff recasnn_crosshornconvoff recasnn_crosshornconvoff. recasnn_crosshornoff mobilenet, e_spikeformer5m, via_rcsnn_light,  mobilenet,
       dataset:
-        - organamnist
-        - breastmnist
-        - pneumoniamnist
-        # - bloodmnist
+        #- organamnist
+        #- breastmnist
+        #- pneumoniamnist
+        - bloodmnist
 
       network: [ann] #snn. 
       seed: [0,1,2]
