@@ -10,6 +10,6 @@ init_args:
   data_path: datasets # /datasets  #data/medmnist/
   batch_size: 64 #32 #36
   num_workers: 8
-  as_rgb: True
+  as_rgb: False
   mmap_mode: r  # "r" to read large (128/224) splits from disk instead of RAM
   download: False #bool
