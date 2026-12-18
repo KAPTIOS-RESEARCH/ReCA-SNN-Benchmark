@@ -1,4 +1,4 @@
-# ViA-RSCNN
+# ReCA-SNN
 
 ![PyTorch](https://img.shields.io/badge/PyTorch-EE4C2C?style=for-the-badge&logo=pytorch&logoColor=white)
 ![PyTorch Lightning](https://img.shields.io/badge/Lightning-792EE5?style=for-the-badge&logo=lightning&logoColor=white)
@@ -10,7 +10,7 @@
 
 ---
 
-ViA-RCSNN is a light-weight attention-based spiking neural network for medical image classification tasks. This repository supports experimental comparison between ResNet18 and ViA-RCSNN (and its variant) on the MedMNIST dataset collection. Training and evaluation pipelines are implemented in PyTorch framework. Metrics including energy consumption (kWh), accuracy, and AUROC, are tracked using Weights & Biases (W&B) and Comet-ML.
+ReCA-SNN is a light-weight attention-based spiking neural network for medical image classification tasks. This repository supports experimental comparison between ResNet18, E-SpikFormer, MobileNetV3 and ReCA-SNN (and its variant) on the MedMNIST dataset collection. Training and evaluation pipelines are implemented in PyTorch framework. Metrics including energy consumption (kWh), accuracy, and AUROC, are tracked using Weights & Biases (W&B) and Comet-ML.
 
 ## 1. Installation
 
